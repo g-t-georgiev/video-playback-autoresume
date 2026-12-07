@@ -42,6 +42,10 @@ export default defineConfig(({ mode }) => ({
   },
   fmt: {
     ignorePatterns: ["dist/**", "node_modules/**", ".agent/**", ".claude/**"],
+    // Editor-agnostic code style (replaces the former .vscode/settings.json).
+    useTabs: false,
+    tabWidth: 2,
+    endOfLine: "lf",
     semi: true,
     singleQuote: false,
     printWidth: 100,
