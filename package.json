@@ -1,0 +1,26 @@
+{
+  "name": "video-playback-autoresume",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automatically dismisses YouTube's \"Video paused. Continue watching?\" prompt and resumes playback.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "bun run build:scriptlet && bun run build:extension",
+    "build:scriptlet": "vp build --mode scriptlet",
+    "build:extension": "vp build --mode extension",
+    "check": "vp check",
+    "fix": "vp check --fix",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite-plus": "1.9.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "bun@1.4.5"
+}
