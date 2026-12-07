@@ -25,6 +25,13 @@ type Listener<K extends keyof PlayerEventMap> = (detail: PlayerEventMap[K]) => v
 const WIDTH = 640;
 const HEIGHT = 360;
 
+/**
+ * Under automation (e.g. Playwright) the picture is redrawn a few times a second
+ * instead of every frame. It's only decoration, but a full-rate canvas in every
+ * parallel browser took a third of the CPU the e2e suite had.
+ */
+const FRAME_INTERVAL_MS = navigator.webdriver ? 250 : 0;
+
 export class FakePlayer {
   readonly wrapper: HTMLDivElement;
   readonly playButton: HTMLButtonElement;
@@ -258,8 +265,16 @@ export class FakePlayer {
     ctx.fillText(`Fake stream · video #${this.#generation}`, WIDTH / 2, HEIGHT - 24);
     ctx.globalAlpha = 1;
 
-    requestAnimationFrame(this.#draw);
+    this.#scheduleDraw();
   };
+
+  #scheduleDraw(): void {
+    if (FRAME_INTERVAL_MS > 0) {
+      setTimeout(() => requestAnimationFrame(this.#draw), FRAME_INTERVAL_MS);
+    } else {
+      requestAnimationFrame(this.#draw);
+    }
+  }
 
   #emit<K extends keyof PlayerEventMap>(type: K, detail: PlayerEventMap[K]): void {
     for (const listener of this.#listeners.get(type) ?? []) {
