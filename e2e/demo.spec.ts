@@ -227,6 +227,46 @@ test.describe("timers", () => {
   });
 });
 
+/** Equal to within layout rounding (Chromium snaps to 1/64 px). */
+function expectAt(actual: { x: number; y: number }, x: number, y: number): void {
+  expect(actual.x).toBeCloseTo(x, 1);
+  expect(actual.y).toBeCloseTo(y, 1);
+}
+
+test("the widget follows the pointer exactly and stays put on release", async ({ page }) => {
+  for (const [selector, fx, fy] of [
+    [".status-drag", 0.5, 0.15],
+    [".status-drag", 0.5, 0.85],
+    [".status-icon-button", 0.8, 0.8],
+  ] as const) {
+    const start = (await demo.widget.pane.boundingBox())!;
+    const handle = (await page.locator(selector).boundingBox())!;
+    const x = handle.x + handle.width * fx;
+    const y = handle.y + handle.height * fy;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 1, y - 1);
+    const first = (await demo.widget.pane.boundingBox())!;
+    await page.mouse.move(x - 300, y - 200, { steps: 8 });
+    const moved = (await demo.widget.pane.boundingBox())!;
+    await page.mouse.up();
+    const released = (await demo.widget.pane.boundingBox())!;
+
+    expectAt(first, start.x - 1, start.y - 1);
+    expectAt(moved, start.x - 300, start.y - 200);
+    expectAt(released, moved.x, moved.y);
+
+    // Back to the right half, where the position is saved from the right edge.
+    await page.mouse.move(x - 300, y - 200);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    const back = (await demo.widget.pane.boundingBox())!;
+    await page.mouse.up();
+    expectAt((await demo.widget.pane.boundingBox())!, back.x, back.y);
+  }
+});
+
 test("the widget can be dragged around", async ({ page }) => {
   const before = (await demo.widget.pane.boundingBox())!;
   const handle = (await demo.widget.handle.boundingBox())!;

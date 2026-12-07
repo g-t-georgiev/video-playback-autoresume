@@ -6,8 +6,17 @@ export interface DragHandleOptions {
   onDragEnd?: (position: Position) => void;
 }
 
-/** Pointer travel, in px, before a press becomes a drag rather than a click. */
+/**
+ * Pointer travel, in px, after which a press counts as a drag rather than a
+ * click. The target follows the pointer from the first pixel either way; this
+ * only decides whether releasing saves a position and swallows the click.
+ */
 const DRAG_THRESHOLD = 3;
+
+interface Size {
+  width: number;
+  height: number;
+}
 
 /**
  * Lets the user drag `target` around the viewport by `element` (a grip, or a
@@ -21,6 +30,7 @@ export class DragHandle implements Component<HTMLElement> {
   #startY = 0;
   #offsetTop = 0;
   #offsetLeft = 0;
+  #size: Size = { width: 0, height: 0 };
 
   constructor(
     readonly element: HTMLElement,
@@ -47,6 +57,7 @@ export class DragHandle implements Component<HTMLElement> {
     this.#startY = event.clientY;
     this.#offsetTop = event.clientY - bounds.top;
     this.#offsetLeft = event.clientX - bounds.left;
+    this.#size = { width: bounds.width, height: bounds.height };
 
     document.addEventListener("pointerup", this.#onRelease);
     document.addEventListener("pointercancel", this.#onRelease);
@@ -58,16 +69,16 @@ export class DragHandle implements Component<HTMLElement> {
 
     if (!this.#moved) {
       const distance = Math.hypot(event.clientX - this.#startX, event.clientY - this.#startY);
-      if (distance < DRAG_THRESHOLD) return;
-
-      this.#moved = true;
-      this.target.classList.add("is-dragging");
+      if (distance >= DRAG_THRESHOLD) {
+        this.#moved = true;
+        this.target.classList.add("is-dragging");
+      }
     }
 
     event.preventDefault();
     setPlacement(
       this.target,
-      clampToViewport(this.target, {
+      clampToViewport(this.#size, {
         anchor: "left",
         x: event.clientX - this.#offsetLeft,
         y: event.clientY - this.#offsetTop,
@@ -91,8 +102,13 @@ export class DragHandle implements Component<HTMLElement> {
     this.element.addEventListener("click", swallowClick, { capture: true, once: true });
     setTimeout(() => this.element.removeEventListener("click", swallowClick, { capture: true }));
 
-    const left = parseFloat(this.target.style.left);
-    const position = placeInViewport(this.target, toNearestEdge(this.target, left));
+    // Same spot, possibly measured from the other edge: nothing moves.
+    const position = toNearestEdge(this.#size, {
+      anchor: "left",
+      x: parseFloat(this.target.style.left),
+      y: parseFloat(this.target.style.top),
+    });
+    setPlacement(this.target, position);
     this.options.onDragEnd?.(position);
   };
 }
@@ -102,28 +118,43 @@ function swallowClick(event: Event): void {
   event.stopPropagation();
 }
 
-/** Re-expresses a left offset from whichever side of the viewport the target is nearer to. */
-function toNearestEdge(target: HTMLElement, left: number): Position {
-  const y = parseFloat(target.style.top);
-  const right = window.innerWidth - left - target.offsetWidth;
+/**
+ * The area `position: fixed` lays out in: the window without its scrollbars.
+ * `innerWidth` includes a classic scrollbar, which made a right-anchored pane
+ * jump by the scrollbar's width when a drag ended.
+ */
+function viewport(): Size {
+  const root = document.documentElement;
+  return {
+    width: root.clientWidth || window.innerWidth,
+    height: root.clientHeight || window.innerHeight,
+  };
+}
 
-  return left + target.offsetWidth / 2 > window.innerWidth / 2
-    ? { anchor: "right", x: right, y }
+/** Re-expresses a left-anchored position from whichever side of the viewport is nearer. */
+function toNearestEdge(size: Size, { x: left, y }: Position): Position {
+  const { width } = viewport();
+
+  return left + size.width / 2 > width / 2
+    ? { anchor: "right", x: width - left - size.width, y }
     : { anchor: "left", x: left, y };
 }
 
 /** Moves a fixed-position `target` to `position`, kept fully inside the viewport. */
 export function placeInViewport(target: HTMLElement, position: Position): Position {
-  const clamped = clampToViewport(target, position);
+  const { width, height } = target.getBoundingClientRect();
+  const clamped = clampToViewport({ width, height }, position);
   setPlacement(target, clamped);
   return clamped;
 }
 
-function clampToViewport(target: HTMLElement, { anchor, x, y }: Position): Position {
+function clampToViewport(size: Size, { anchor, x, y }: Position): Position {
+  const { width, height } = viewport();
+
   return {
     anchor,
-    x: clamp(x, 0, window.innerWidth - target.offsetWidth),
-    y: clamp(y, 0, window.innerHeight - target.offsetHeight),
+    x: clamp(x, 0, width - size.width),
+    y: clamp(y, 0, height - size.height),
   };
 }
 
