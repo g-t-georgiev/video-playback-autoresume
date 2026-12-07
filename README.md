@@ -3,10 +3,19 @@
 # Video Playback Autoresume
 
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
-A small draggable pane in the bottom-right corner shows when playback was last resumed and lets you
-toggle the behaviour on and off. The on/off choice and the pane's position are saved and shared
-by all YouTube tabs: in extension storage for the extension, in the site's `localStorage` for the
-scriptlet (or in memory if neither is available).
+It works whatever language YouTube is in.
+
+- A small draggable pane in the bottom-right corner shows when playback was last resumed and lets
+  you toggle the behaviour on and off. Click its icon to collapse it to a small orb (and again to
+  expand it); the `⋯` menu holds the options below.
+- A notification appears each time playback is resumed, with a **Turn off** action
+  (_Notify on resume_).
+- An on/off button sits in the player's control bar, so it is also reachable in fullscreen
+  (_Button in player_).
+
+Settings (on/off, collapsed, options and the pane's position) are saved and shared by all YouTube
+tabs: in extension storage for the extension, in the site's `localStorage` for the scriptlet (or in
+memory if neither is available).
 
 Ships in two forms:
 
@@ -76,7 +85,8 @@ First run: `bunx playwright install chromium webkit`.
 
 ```
 src/
-  components/   UI components in a shadow root (StatusPane = DragHandle + StatusIcon + StatusText + ToggleSwitch)
+  components/   UI in shadow roots: StatusPane (grip, icon button, StatusText, ToggleSwitch,
+                SettingsMenu), Toast, PlayerButton
   storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
   core/         AutoResumer: watches the <video> element and resumes playback
   utils/        DOM and time helpers
@@ -135,11 +145,18 @@ requires an Apple Developer account.
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job      | Runner | Does                                                             |
-| -------- | ------ | ---------------------------------------------------------------- |
-| `checks` | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact |
-| `e2e`    | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests    |
-| `safari` | macOS  | Packages the Safari app and uploads it as an artifact            |
+| Job       | Runner | Does                                                                            |
+| --------- | ------ | ------------------------------------------------------------------------------- |
+| `changes` | Ubuntu | Decides whether the `safari` job needs to run                                   |
+| `checks`  | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact                |
+| `e2e`     | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached) |
+| `safari`  | macOS  | Packages the Safari app and uploads it as an artifact                           |
+
+macOS runners queue longer and cost more, so `safari` only runs for pushes to `main`, PRs into
+`main` (releases), manual runs, and other PRs and pushes that touch what it packages:
+`scripts/package-safari.sh`, the manifest, icon and extension build files, `assets/brand/`,
+`package.json`, `bun.lock` or `ci.yml`. To build the app for any other branch, run the workflow
+manually (**Actions › CI › Run workflow**).
 
 After every push to `main` (normally a merged `dev` → `main` release PR),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:

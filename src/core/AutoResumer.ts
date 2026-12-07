@@ -6,14 +6,29 @@ export interface AutoResumerOptions {
   onResume?: (at: Date) => void;
 }
 
+/** Capture phase: media events don't bubble, and the page may stop propagation of its shortcuts. */
+const CAPTURE = { capture: true } as const;
+
+/** Whether `video` is a player's main video, not a muted thumbnail preview. */
+export function isPlayerVideo(target: EventTarget | null): target is HTMLVideoElement {
+  return (
+    target instanceof HTMLVideoElement &&
+    target.closest(Selectors.PlayerWrapper) !== null &&
+    target.closest(Selectors.InlinePreview) === null
+  );
+}
+
 /**
- * Watches the page's `<video>` element and resumes playback whenever it is
- * paused by something other than the user (e.g. the "Continue watching?" prompt),
- * confirming the prompt if it shows up.
+ * Resumes playback whenever a player's `<video>` is paused by something other
+ * than the user (e.g. the "Continue watching?" prompt), confirming the prompt
+ * if it shows up.
+ *
+ * Listens for `pause`/`play` on the document in the capture phase, so every
+ * video is covered, including the ones YouTube swaps in on navigation, with no
+ * need to watch the DOM.
  */
 export class AutoResumer {
   #video: HTMLVideoElement | null = null;
-  #observer: MutationObserver | null = null;
   #resumeTimer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
   #userPaused = false;
@@ -35,11 +50,12 @@ export class AutoResumer {
 
     this.#running = true;
     this.#userPaused = false;
-    this.#video = document.querySelector<HTMLVideoElement>(Selectors.Video);
+    this.#video = [...document.querySelectorAll("video")].find(isPlayerVideo) ?? null;
 
-    this.#attachListeners();
-    this.#observer = new MutationObserver(this.#syncVideoElement);
-    this.#observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("pause", this.#onPause, CAPTURE);
+    document.addEventListener("play", this.#onPlay, CAPTURE);
+    window.addEventListener("keydown", this.#onKeyDown, CAPTURE);
+    window.addEventListener("click", this.#onClick, CAPTURE);
 
     // The prompt may already be on screen when the script starts.
     const video = this.#video;
@@ -60,35 +76,10 @@ export class AutoResumer {
   stop(): void {
     this.#running = false;
     clearTimeout(this.#resumeTimer);
-    this.#observer?.disconnect();
-    this.#observer = null;
-    this.#detachListeners();
-  }
-
-  /** YouTube swaps the `<video>` element on navigation; follow it. */
-  #syncVideoElement = (): void => {
-    const video = document.querySelector<HTMLVideoElement>(Selectors.Video);
-
-    if (video === this.#video) return;
-
-    this.#detachListeners();
-    this.#video = video;
-    this.#attachListeners();
-  };
-
-  #attachListeners(): void {
-    // Capture phase: the page may stop propagation of its own shortcuts.
-    window.addEventListener("keydown", this.#onKeyDown, { capture: true });
-    window.addEventListener("click", this.#onClick, { capture: true });
-    this.#video?.addEventListener("pause", this.#onPause);
-    this.#video?.addEventListener("play", this.#onPlay);
-  }
-
-  #detachListeners(): void {
-    window.removeEventListener("keydown", this.#onKeyDown, { capture: true });
-    window.removeEventListener("click", this.#onClick, { capture: true });
-    this.#video?.removeEventListener("pause", this.#onPause);
-    this.#video?.removeEventListener("play", this.#onPlay);
+    document.removeEventListener("pause", this.#onPause, CAPTURE);
+    document.removeEventListener("play", this.#onPlay, CAPTURE);
+    window.removeEventListener("keydown", this.#onKeyDown, CAPTURE);
+    window.removeEventListener("click", this.#onClick, CAPTURE);
   }
 
   #onKeyDown = (event: KeyboardEvent): void => {
@@ -106,10 +97,12 @@ export class AutoResumer {
     }
   };
 
-  #onPause = (): void => {
-    const video = this.#video;
+  #onPause = (event: Event): void => {
+    const video = event.target;
 
-    if (!video) return;
+    if (!isPlayerVideo(video)) return;
+
+    this.#video = video;
 
     // A pause is user-initiated when focus is on the player itself, or when it
     // immediately follows a click inside the player or a Space key press.
@@ -136,7 +129,10 @@ export class AutoResumer {
     blurActiveElement();
   };
 
-  #onPlay = (): void => {
+  #onPlay = (event: Event): void => {
+    if (!isPlayerVideo(event.target)) return;
+
+    this.#video = event.target;
     this.#userPaused = false;
     this.#resetUserInput();
     blurActiveElement();
@@ -167,8 +163,8 @@ export class AutoResumer {
 
   #findConfirmButton(): Promise<HTMLButtonElement | null> {
     return findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
-      interval: Timings.pollIntervalMs,
       timeout: Timings.confirmButtonTimeoutMs,
+      visible: true,
     });
   }
 }

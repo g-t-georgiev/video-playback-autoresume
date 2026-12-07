@@ -49,11 +49,24 @@ export function createPlayerDom(video: FakeVideo = createFakeVideo()) {
   return { wrapper, container, playButton, video };
 }
 
-/** Adds the "Continue watching?" dialog; returns its Yes button. */
-export function showConfirmDialog(): HTMLButtonElement {
+/**
+ * Adds the "Continue watching?" dialog with YouTube's structure; returns its
+ * confirm button. `label` is the button's translated text ("Yes" in English).
+ */
+export function showConfirmDialog({ label = "Yes" } = {}): HTMLButtonElement {
+  const popup = document.createElement("ytd-popup-container");
+  const dialog = document.createElement("yt-confirm-dialog-renderer");
+  const confirm = document.createElement("yt-button-renderer");
+  confirm.id = "confirm-button";
+
   const yes = document.createElement("button");
-  yes.setAttribute("aria-label", "Yes");
-  yes.addEventListener("click", () => yes.remove());
-  document.body.append(yes);
+  yes.textContent = label;
+  yes.setAttribute("aria-label", label);
+  yes.addEventListener("click", () => popup.remove());
+
+  confirm.append(yes);
+  dialog.append(confirm);
+  popup.append(dialog);
+  document.body.append(popup);
   return yes;
 }

@@ -9,6 +9,8 @@ import { createPlayerDom } from "./test/fake-video";
 const widget = <E extends Element>(selector: string) =>
   document.getElementById(HOST_ID)?.shadowRoot?.querySelector<E>(selector) ?? null;
 const statusText = () => widget(".status-text")?.textContent;
+const toast = () => document.getElementById("video-autoresume-toast")?.shadowRoot;
+const toastVisible = () => toast()?.querySelector<HTMLElement>(".toast")?.hidden === false;
 const checkbox = () => widget<HTMLInputElement>(".status-switch input")!;
 
 /** Memory store whose subscribers can be fed changes "from another tab". */
@@ -119,10 +121,91 @@ describe("createApp", () => {
   it("restores the saved position", async () => {
     createPlayerDom();
     const store = new MemoryStore();
-    await store.set("position", { left: 40, top: 50 });
+    await store.set("position", { anchor: "left", x: 40, y: 50 });
     app = await createApp({ store });
 
     expect(widget<HTMLElement>(".status-pane")?.style.left).toBe("40px");
+  });
+
+  it("notifies on each resume, and turns off from the notification", async () => {
+    vi.setSystemTime(new Date(2026, 0, 1, 14, 7));
+    const { video } = createPlayerDom();
+    const store = new MemoryStore();
+    app = await createApp({ store });
+
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+    expect(toastVisible()).toBe(true);
+    expect(toast()?.querySelector(".toast-detail")?.textContent).toBe(
+      "14:07 · first time this session",
+    );
+
+    await video.play();
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+    expect(toast()?.querySelector(".toast-detail")?.textContent).toBe(
+      "14:07 · 2 times this session",
+    );
+
+    toast()?.querySelector<HTMLElement>(".toast-action")?.click();
+    expect(checkbox().checked).toBe(false);
+    await expect(store.get("enabled")).resolves.toBe(false);
+  });
+
+  it("doesn't notify when notifications are off", async () => {
+    const { video } = createPlayerDom();
+    const store = new MemoryStore();
+    await store.set("notify", false);
+    app = await createApp({ store });
+
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.paused).toBe(false);
+    expect(toastVisible()).toBe(false);
+  });
+
+  it("restores the collapsed state and saves changes to it", async () => {
+    createPlayerDom();
+    const store = new MemoryStore();
+    await store.set("collapsed", true);
+    app = await createApp({ store });
+
+    expect(widget(".status-pane")?.classList.contains("is-collapsed")).toBe(true);
+
+    widget<HTMLButtonElement>(".status-icon-button")?.click();
+
+    expect(widget(".status-pane")?.classList.contains("is-collapsed")).toBe(false);
+    await expect(store.get("collapsed")).resolves.toBe(false);
+  });
+
+  it("toggles auto-resume from the player button", async () => {
+    const { wrapper } = createPlayerDom();
+    const controls = document.createElement("div");
+    controls.className = "ytp-right-controls";
+    wrapper.append(controls);
+    const store = new MemoryStore();
+    app = await createApp({ store });
+
+    const host = controls.querySelector("#video-autoresume-player-button");
+    expect(host).not.toBeNull();
+
+    host?.shadowRoot?.querySelector("button")?.click();
+
+    expect(checkbox().checked).toBe(false);
+    await expect(store.get("enabled")).resolves.toBe(false);
+  });
+
+  it("removes the player button when switched off in the menu", async () => {
+    const { wrapper } = createPlayerDom();
+    const controls = document.createElement("div");
+    controls.className = "ytp-right-controls";
+    wrapper.append(controls);
+    app = await createApp({ store: new MemoryStore() });
+
+    widget<HTMLInputElement>('input[name="playerButton"]')?.click();
+
+    expect(document.getElementById("video-autoresume-player-button")).toBeNull();
   });
 
   it("removes the pane on destroy", async () => {
@@ -140,6 +223,14 @@ describe("bootstrap", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.body.replaceChildren();
+  });
+
+  it("does nothing inside a frame, e.g. an embedded player", async () => {
+    vi.stubGlobal("location", { hostname: "www.youtube.com" });
+    vi.spyOn(window, "top", "get").mockReturnValue({} as Window);
+
+    await expect(bootstrap()).resolves.toBeUndefined();
+    expect(document.getElementById(HOST_ID)).toBeNull();
   });
 
   it("does nothing on unsupported hosts", async () => {

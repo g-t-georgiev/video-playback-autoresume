@@ -5,8 +5,8 @@ const MEDIA_URL = "/demo/silent.wav";
  * A stand-in for the YouTube player. A real `<video>` element plays a generated
  * silent track (so play/pause behave like real media in every engine), with an
  * animated canvas on top as the picture. It reproduces the DOM the widget relies on:
- * `.html5-video-player`, `button.ytp-play-button` and the "Continue watching?"
- * dialog with its `button[aria-label="Yes"]`.
+ * `.html5-video-player`, `button.ytp-play-button`, `.ytp-right-controls` and the
+ * "Continue watching?" dialog (`yt-confirm-dialog-renderer #confirm-button button`).
  */
 
 export type PauseSource = "user" | "prompt" | "external";
@@ -56,9 +56,14 @@ export class FakePlayer {
     this.playButton.type = "button";
     this.playButton.dataset.testid = "play-button";
 
+    // The widget adds its on/off button here, like next to YouTube's captions and settings.
+    const rightControls = document.createElement("div");
+    rightControls.className = "ytp-right-controls";
+    rightControls.dataset.testid = "right-controls";
+
     const controls = document.createElement("div");
     controls.className = "player-controls";
-    controls.append(this.playButton);
+    controls.append(this.playButton, rightControls);
 
     this.wrapper.append(this.#stage, controls);
     host.append(this.wrapper);
@@ -121,13 +126,19 @@ export class FakePlayer {
     const message = document.createElement("p");
     message.textContent = "Video paused. Continue watching?";
 
+    // YouTube's structure. The label is left out on purpose: YouTube translates
+    // it, so the widget must find the button by structure alone.
+    const dialog = document.createElement("yt-confirm-dialog-renderer");
+    const confirm = document.createElement("div");
+    confirm.id = "confirm-button";
     const yes = document.createElement("button");
     yes.type = "button";
     yes.textContent = "Yes";
-    yes.setAttribute("aria-label", "Yes");
     yes.addEventListener("click", (event) => this.#confirmPrompt(event.isTrusted));
+    confirm.append(yes);
+    dialog.append(message, confirm);
 
-    prompt.append(message, yes);
+    prompt.append(dialog);
     this.wrapper.append(prompt);
     this.#prompt = prompt;
 
