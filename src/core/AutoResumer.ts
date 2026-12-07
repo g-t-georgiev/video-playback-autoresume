@@ -34,6 +34,8 @@ export class AutoResumer {
   #userPaused = false;
   #lastSpaceKeyAt = -Infinity;
   #lastPlayerClickAt = -Infinity;
+  /** Set while the resumer clicks the dialog itself, so that click isn't taken for the user's. */
+  #confirming = false;
 
   constructor(private readonly options: AutoResumerOptions = {}) {}
 
@@ -65,7 +67,7 @@ export class AutoResumer {
       const confirmButton = await this.#findConfirmButton();
 
       if (confirmButton && this.#running) {
-        confirmButton.click();
+        this.#confirm(confirmButton);
         await video.play();
       }
     } catch (error) {
@@ -90,6 +92,8 @@ export class AutoResumer {
 
   /** Clicks don't move focus to the player in every engine (e.g. WebKit), so track them too. */
   #onClick = (event: MouseEvent): void => {
+    if (this.#confirming) return;
+
     const target = event.target;
 
     if (target instanceof Element && target.closest(Selectors.PlayerWrapper)) {
@@ -155,11 +159,20 @@ export class AutoResumer {
       const confirmButton = await this.#findConfirmButton();
 
       // `stop()` may have been called while waiting for the dialog.
-      if (this.#running) confirmButton?.click();
+      if (this.#running && confirmButton) this.#confirm(confirmButton);
     } catch (error) {
       console.warn("Couldn't resume video playback.\n", error);
     }
   };
+
+  #confirm(button: HTMLButtonElement): void {
+    this.#confirming = true;
+    try {
+      button.click();
+    } finally {
+      this.#confirming = false;
+    }
+  }
 
   #findConfirmButton(): Promise<HTMLButtonElement | null> {
     return findElement<HTMLButtonElement>(Selectors.ConfirmButton, {

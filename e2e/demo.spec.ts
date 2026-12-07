@@ -43,7 +43,9 @@ test.describe("auto-resume", () => {
 
   test("resumes an external pause without a prompt", async () => {
     await demo.force("external");
-    await demo.expectPaused();
+    // The pause lasts only `resumeDelayMs` (500 ms), shorter than a click can take
+    // on a busy machine, so check the pause counter rather than the brief state.
+    await expect(demo.stat("pauses")).toHaveText("1");
 
     await demo.expectPlaying();
     await expect(demo.stat("auto-resumes")).toHaveText("1");
@@ -225,6 +227,47 @@ test.describe("timers", () => {
     await page.getByTestId("timer-toggle").click();
     await expect(page.getByTestId("timer-countdown")).toHaveText("idle");
   });
+});
+
+/** Equal to within layout rounding (Chromium snaps to 1/64 px). */
+function expectAt(actual: { x: number; y: number }, x: number, y: number): void {
+  expect(actual.x).toBeCloseTo(x, 1);
+  expect(actual.y).toBeCloseTo(y, 1);
+}
+
+test("the widget follows the pointer exactly and stays put on release", async ({ page }) => {
+  /** Drags by (dx, dy) from a point on `selector`, checking the pane every step of the way. */
+  async function drag(selector: string, fx: number, fy: number, dx: number, dy: number) {
+    const start = (await demo.widget.pane.boundingBox())!;
+    const handle = (await page.locator(selector).boundingBox())!;
+    const x = handle.x + handle.width * fx;
+    const y = handle.y + handle.height * fy;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + Math.sign(dx), y + Math.sign(dy));
+    expectAt(
+      (await demo.widget.pane.boundingBox())!,
+      start.x + Math.sign(dx),
+      start.y + Math.sign(dy),
+    );
+
+    await page.mouse.move(x + dx, y + dy, { steps: 8 });
+    const moved = (await demo.widget.pane.boundingBox())!;
+    expectAt(moved, start.x + dx, start.y + dy);
+
+    await page.mouse.up();
+    expectAt((await demo.widget.pane.boundingBox())!, moved.x, moved.y);
+  }
+
+  // Each drag starts from where the previous one was released, at a different
+  // grab point, alternating between the left half (saved from the left edge)
+  // and the right half (saved from the right edge).
+  await drag(".status-drag", 0.5, 0.15, -300, -200);
+  await drag(".status-drag", 0.5, 0.85, 300, 200);
+  await drag(".status-icon-button", 0.8, 0.8, -300, -200);
+  await drag(".status-icon-button", 0.2, 0.3, 300, 200);
+  await drag(".status-drag", 0.3, 0.5, -300, -200);
 });
 
 test("the widget can be dragged around", async ({ page }) => {

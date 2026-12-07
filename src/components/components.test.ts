@@ -104,10 +104,16 @@ describe("DragHandle", () => {
     vi.spyOn(target, "getBoundingClientRect").mockReturnValue(
       DOMRect.fromRect({ x: 100, y: 100, width: 150, height: 40 }),
     );
-    vi.spyOn(target, "offsetWidth", "get").mockReturnValue(150);
-    vi.spyOn(target, "offsetHeight", "get").mockReturnValue(40);
 
     return { target, grip, handle };
+  }
+
+  /** A classic 15 px scrollbar: `position: fixed` lays out inside it, unlike `innerWidth`. */
+  function withScrollbar() {
+    const width = window.innerWidth - 15;
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(window.innerHeight);
+    return width;
   }
 
   it("moves the target with the pointer, keeping the grab offset", () => {
@@ -121,6 +127,43 @@ describe("DragHandle", () => {
     expect(target.style.right).toBe("auto");
     expect(target.style.bottom).toBe("auto");
     expect(target.classList.contains("is-dragging")).toBe(true);
+  });
+
+  it("follows the pointer from the first pixel", () => {
+    const { target, grip } = setup();
+
+    grip.dispatchEvent(pointer("pointerdown", 105, 110));
+    document.dispatchEvent(pointer("pointermove", 106, 111));
+
+    expect(target.style.left).toBe("101px");
+    expect(target.style.top).toBe("101px");
+    // Still within the click threshold, so not (yet) a drag.
+    expect(target.classList.contains("is-dragging")).toBe(false);
+  });
+
+  it("clamps the target inside the viewport, scrollbar excluded", () => {
+    const width = withScrollbar();
+    const { target, grip } = setup();
+
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
+    document.dispatchEvent(pointer("pointermove", 99_999, 100));
+
+    expect(target.style.left).toBe(`${width - 150}px`);
+  });
+
+  it("doesn't move when a drag ends nearer the right edge", () => {
+    const width = withScrollbar();
+    const onDragEnd = vi.fn();
+    const { target, grip } = setup({ onDragEnd });
+
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
+    document.dispatchEvent(pointer("pointermove", 800, 100));
+    const left = parseFloat(target.style.left);
+    document.dispatchEvent(pointer("pointerup", 800, 100));
+
+    // Re-expressed from the right edge, the pane's box is exactly where it was.
+    expect(onDragEnd).toHaveBeenCalledWith({ anchor: "right", x: width - left - 150, y: 100 });
+    expect(target.style.right).toBe(`${width - left - 150}px`);
   });
 
   it("clamps the target inside the viewport", () => {
@@ -187,8 +230,9 @@ describe("DragHandle", () => {
 describe("placeInViewport", () => {
   it("pulls an element back into a smaller viewport", () => {
     const target = document.createElement("div");
-    vi.spyOn(target, "offsetWidth", "get").mockReturnValue(100);
-    vi.spyOn(target, "offsetHeight", "get").mockReturnValue(40);
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 100, height: 40 }),
+    );
 
     const placed = placeInViewport(target, { anchor: "right", x: 99_999, y: -10 });
 
