@@ -35,6 +35,36 @@ xcrun safari-web-extension-converter "$EXTENSION_DIR" \
   --no-prompt \
   --force
 
+# The converter derives the extension's bundle ID on its own, and it isn't always
+# prefixed with --bundle-identifier, which Xcode rejects ("Embedded binary's bundle
+# identifier is not prefixed with the parent app's bundle identifier"). Force
+# "<app id>.Extension" everywhere the converter wrote its own ID: the Xcode project
+# and the app's Swift code, which uses it to show the extension's state.
+PROJECT_FILES="$PROJECT_DIR/$APP_NAME"
+PBXPROJ="$PROJECT_FILES/$APP_NAME.xcodeproj/project.pbxproj"
+EXT_BUNDLE_ID="$BUNDLE_ID.Extension"
+
+bundle_ids() {
+  sed -nE 's/.*PRODUCT_BUNDLE_IDENTIFIER = "?([^";]+)"?;.*/\1/p' "$PBXPROJ" | sort -u
+}
+
+echo "Bundle IDs from the converter:"
+bundle_ids | sed 's/^/  /'
+
+{ bundle_ids | grep -vxF -e "$BUNDLE_ID" -e "$EXT_BUNDLE_ID" || true; } |
+  while IFS= read -r old; do
+    echo "Renaming extension bundle ID: $old -> $EXT_BUNDLE_ID"
+    { grep -rlF -- "$old" "$PROJECT_FILES" || true; } | while IFS= read -r file; do
+      OLD="$old" NEW="$EXT_BUNDLE_ID" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/g' "$file"
+    done
+  done
+
+if bundle_ids | grep -vxF -e "$BUNDLE_ID" -e "$EXT_BUNDLE_ID" | grep -q .; then
+  echo "Unexpected bundle IDs remain in $PBXPROJ:" >&2
+  bundle_ids >&2
+  exit 1
+fi
+
 # Build unsigned: with no Apple Developer team, Xcode's own signing makes the app
 # and its embedded extension fail ValidateEmbeddedBinary. Both are signed
 # consistently below instead.
