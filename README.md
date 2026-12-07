@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/icon.svg" width="96" alt="" /></p>
+
 # Video Playback Autoresume
 
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
@@ -79,6 +81,7 @@ src/
   bootstrap.ts  Host guard + start after page load
 build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
 demo/           Demo page: fake player, case controls, timers, event log
+assets/brand/   Icon SVG masters and palette (PNGs are rendered at build time)
 lint/           Custom Oxlint rules (project/double-quotes)
 e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
 ```
