@@ -12,9 +12,15 @@
     "build:extension": "vp build --mode extension",
     "check": "vp check",
     "fix": "vp check --fix",
-    "test": "vp test"
+    "test": "vp test run",
+    "test:watch": "vp test",
+    "test:e2e": "bun run build:extension && playwright test",
+    "test:all": "bun run test && bun run test:e2e"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite-plus": "1.9.0"
   },
