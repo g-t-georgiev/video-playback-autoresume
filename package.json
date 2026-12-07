@@ -10,6 +10,7 @@
     "build": "bun run build:scriptlet && bun run build:extension",
     "build:scriptlet": "vp build --mode scriptlet",
     "build:extension": "vp build --mode extension",
+    "package:safari": "bash scripts/package-safari.sh",
     "check": "vp check",
     "fix": "vp check --fix",
     "test": "vp test",

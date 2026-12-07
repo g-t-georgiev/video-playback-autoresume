@@ -60,13 +60,15 @@ the widget injected exactly like the Brave scriptlet, as a classic IIFE script s
 
 - **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, DOM helpers, `AutoResumer`
   with a fake `<video>` and fake timers, app wiring and manifest generation.
-- **E2E** (`e2e/`, Playwright + Chromium):
+- **E2E** (`e2e/`, Playwright):
   - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
+  - `scriptlet-webkit` project: the same suite in WebKit, the Safari engine. It runs on Windows
+    and Linux too, so Safari behaviour can be tested without a Mac.
   - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
     demo under `https://www.youtube.com/` to check that the content script is injected and works,
     and that it isn't injected on other sites.
 
-First run: `bunx playwright install chromium`.
+First run: `bunx playwright install chromium webkit`.
 
 ### Project layout
 
@@ -112,13 +114,28 @@ Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**
 
 ### Safari
 
-Safari extensions must be wrapped in a native app. On macOS with Xcode installed:
+Safari extensions only run inside a native macOS app built with Xcode, so this step needs a Mac;
+Safari itself has no Windows version. From Windows you can still:
 
-```bash
-xcrun safari-web-extension-converter dist/extension/safari
-```
+- test the widget in **WebKit**, Safari's engine: `bun run test:e2e` includes a WebKit project;
+- get a **ready-built app** from CI: the `safari` job (macOS runner) runs
+  `bun run package:safari` and uploads `video-playback-autoresume-safari.zip` as an artifact.
 
-Then build and run the generated Xcode project and enable the extension in Safari's settings.
+On a Mac, either unzip that artifact or build it yourself with `bun run package:safari`
+(`dist/safari/Video Playback Autoresume.app`). Then open the app once, enable Safari >
+Settings > Developer > **Allow unsigned extensions**, and switch the extension on under
+Settings > Extensions. The app is ad-hoc signed for local use; publishing to the App Store
+requires an Apple Developer account.
+
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
+
+| Job      | Runner | Does                                                             |
+| -------- | ------ | ---------------------------------------------------------------- |
+| `checks` | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact |
+| `e2e`    | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests    |
+| `safari` | macOS  | Packages the Safari app and uploads it as an artifact            |
 
 ## Branching
 
