@@ -1,0 +1,169 @@
+import { expect, test } from "@playwright/test";
+import { DemoPage } from "./demo-page";
+
+let demo: DemoPage;
+
+test.beforeEach(async ({ page }) => {
+  demo = new DemoPage(page);
+  await demo.goto();
+});
+
+test.describe("widget bundle", () => {
+  test("is served as a self-contained classic script", async ({ page, request }) => {
+    const script = page.locator('script[src="/user-video-autoresume.js"]');
+    await expect(script).toHaveCount(1);
+    expect(await script.getAttribute("type")).toBeNull();
+
+    const response = await request.get("/user-video-autoresume.js");
+    const code = await response.text();
+
+    expect(response.headers()["content-type"]).toContain("javascript");
+    expect(code.trimStart()).toMatch(/^\(function\s*\(\)/);
+    expect(code).not.toMatch(/^\s*(import|export)\s/m);
+  });
+
+  test("mounts once, enabled, with no resume recorded", async () => {
+    await expect(demo.widget.pane).toHaveCount(1);
+    await expect(demo.widget.checkbox).toBeChecked();
+    await expect(demo.widget.text).toHaveText("Last: --:--");
+  });
+});
+
+test.describe("auto-resume", () => {
+  test("resumes and confirms the 'Continue watching?' prompt", async () => {
+    await demo.force("prompt");
+    await expect(demo.prompt).toBeVisible();
+
+    await demo.expectPlaying();
+    await expect(demo.prompt).toHaveCount(0);
+    await expect(demo.stat("auto-resumes")).toHaveText("1");
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+    await expect(demo.widget.text).toHaveText(/^Last: \d{2}:\d{2}$/);
+  });
+
+  test("resumes an external pause without a prompt", async () => {
+    await demo.force("external");
+    await demo.expectPaused();
+
+    await demo.expectPlaying();
+    await expect(demo.stat("auto-resumes")).toHaveText("1");
+    await expect(demo.stat("prompts")).toHaveText("0");
+  });
+
+  test("keeps working after the <video> element is replaced", async () => {
+    await demo.force("swap");
+    await expect(demo.video).toHaveAttribute("data-generation", "2");
+    await demo.expectPlaying();
+
+    await demo.force("prompt");
+
+    await demo.expectPlaying();
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+  });
+
+  test("handles repeated prompts", async () => {
+    for (let i = 1; i <= 3; i++) {
+      await demo.force("prompt");
+      await demo.expectPlaying();
+      await expect(demo.stat("widget-confirms")).toHaveText(String(i));
+    }
+  });
+});
+
+test.describe("user pauses are left alone", () => {
+  test("clicking the play button", async () => {
+    await demo.playButton.click();
+    await demo.expectStaysPaused();
+  });
+
+  test("clicking the video", async () => {
+    await demo.video.click();
+    await demo.expectStaysPaused();
+  });
+
+  test("pressing Space on the player", async ({ page }) => {
+    await demo.player.focus();
+    await page.keyboard.press("Space");
+    await demo.expectStaysPaused();
+  });
+
+  test("a user pause doesn't suppress the next prompt", async ({ page }) => {
+    await demo.player.focus();
+    await page.keyboard.press("Space");
+    await demo.expectPaused();
+    await demo.playButton.click();
+    await demo.expectPlaying();
+
+    await demo.force("prompt");
+
+    await demo.expectPlaying();
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+  });
+});
+
+test.describe("toggle", () => {
+  test("turning the widget off stops auto-resume and resets the status", async () => {
+    await demo.force("external");
+    await demo.expectPlaying();
+    await expect(demo.widget.text).not.toHaveText("Last: --:--");
+
+    await demo.widget.toggle.click();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+    await expect(demo.widget.text).toHaveText("Last: --:--");
+
+    await demo.force("prompt");
+    await demo.page.waitForTimeout(1_500);
+    await demo.expectPaused();
+    await expect(demo.prompt).toBeVisible();
+  });
+
+  test("turning it back on confirms an open prompt", async () => {
+    await demo.widget.toggle.click();
+    await demo.force("prompt");
+    await demo.expectPaused();
+
+    await demo.widget.toggle.click();
+
+    await demo.expectPlaying();
+    await expect(demo.prompt).toHaveCount(0);
+  });
+});
+
+test.describe("timers", () => {
+  test("a one-shot timer triggers the prompt", async ({ page }) => {
+    await page.getByTestId("timer-delay").fill("1");
+    await page.getByTestId("timer-toggle").click();
+    await expect(page.getByTestId("timer-countdown")).toHaveText(/\d\.\ds/);
+
+    await expect(demo.stat("prompts")).toHaveText("1", { timeout: 3_000 });
+    await demo.expectPlaying();
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+    await expect(page.getByTestId("timer-countdown")).toHaveText("idle");
+  });
+
+  test("a repeating timer keeps triggering until stopped", async ({ page }) => {
+    await page.getByTestId("timer-scenario").selectOption("external");
+    await page.getByTestId("timer-delay").fill("1");
+    await page.getByTestId("timer-repeat").check();
+    await page.getByTestId("timer-toggle").click();
+
+    await expect(demo.stat("auto-resumes")).toHaveText("2", { timeout: 6_000 });
+
+    await page.getByTestId("timer-toggle").click();
+    await expect(page.getByTestId("timer-countdown")).toHaveText("idle");
+  });
+});
+
+test("the widget can be dragged around", async ({ page }) => {
+  const before = (await demo.widget.pane.boundingBox())!;
+  const handle = (await demo.widget.handle.boundingBox())!;
+
+  await page.mouse.move(handle.x + 3, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(200, 150, { steps: 5 });
+  await page.mouse.up();
+
+  const after = (await demo.widget.pane.boundingBox())!;
+  expect(after.x).toBeLessThan(before.x);
+  expect(after.y).toBeLessThan(before.y);
+});

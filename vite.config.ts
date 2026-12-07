@@ -26,8 +26,20 @@ export default defineConfig(({ mode }) => ({
     minify: false,
     ...buildModes[mode],
   },
+  test: {
+    environment: "happy-dom",
+    include: ["src/**/*.test.ts", "build/**/*.test.ts"],
+    restoreMocks: true,
+  },
   fmt: {
-    ignorePatterns: ["dist/**", "node_modules/**", ".agent/**", ".claude/**"],
+    ignorePatterns: [
+      "dist/**",
+      "node_modules/**",
+      "test-results/**",
+      "playwright-report/**",
+      ".agent/**",
+      ".claude/**",
+    ],
     // Editor-agnostic code style (replaces the former .vscode/settings.json).
     useTabs: false,
     tabWidth: 2,
@@ -37,7 +49,7 @@ export default defineConfig(({ mode }) => ({
     printWidth: 100,
   },
   lint: {
-    ignorePatterns: ["dist/**"],
+    ignorePatterns: ["dist/**", "test-results/**", "playwright-report/**"],
     options: {
       typeAware: true,
       typeCheck: true,
