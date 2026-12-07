@@ -43,7 +43,9 @@ test.describe("auto-resume", () => {
 
   test("resumes an external pause without a prompt", async () => {
     await demo.force("external");
-    await demo.expectPaused();
+    // The pause lasts only `resumeDelayMs` (500 ms), shorter than a click can take
+    // on a busy machine, so check the pause counter rather than the brief state.
+    await expect(demo.stat("pauses")).toHaveText("1");
 
     await demo.expectPlaying();
     await expect(demo.stat("auto-resumes")).toHaveText("1");
