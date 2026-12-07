@@ -22,5 +22,5 @@
 *.xpi binary
 *.crx binary
 
-# Bun's text lockfile is generated; collapse it in diffs.
-bun.lock linguist-generated=true -diff
+# Bun's text lockfile is generated: collapsed on GitHub, still diffable locally.
+bun.lock linguist-generated=true
