@@ -34,6 +34,8 @@ dev dependency.
 ```bash
 bun install
 bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
+bun run demo             # build the scriptlet into dist/, then serve and open /demo/
+bun run demo:watch       # rebuild dist/scriptlet/ on change and serve /demo/ with that file
 bun run build            # both distributions
 bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only
@@ -58,6 +60,16 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 `bun run dev` opens `/demo/`: a fake YouTube-like player (a generated canvas video stream) with
 the widget injected exactly like the Brave scriptlet, as a classic IIFE script served from
 `/user-video-autoresume.js` and rebuilt whenever `src/` changes.
+
+| Command              | Scriptlet the demo loads                                 | `dist/scriptlet/`       |
+| -------------------- | -------------------------------------------------------- | ----------------------- |
+| `bun run dev`        | Bundled in memory, rebuilt on change                     | Not written             |
+| `bun run demo`       | Bundled in memory, rebuilt on change                     | Built once, at start-up |
+| `bun run demo:watch` | The `dist/` file, rebuilt by a watcher; the page reloads | Rebuilt on every change |
+
+`demo:watch` runs `vp build --mode scriptlet --watch` and `vp dev` side by side and stops both on
+Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments go to `vp dev`
+(e.g. `bun run demo:watch --port 5199`).
 
 - **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
   a user pause, swap the `<video>` element (like YouTube navigation), or play.
