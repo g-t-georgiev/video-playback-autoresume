@@ -147,7 +147,10 @@ test.describe("timers", () => {
     await page.getByTestId("timer-repeat").check();
     await page.getByTestId("timer-toggle").click();
 
-    await expect(demo.stat("auto-resumes")).toHaveText("2", { timeout: 6_000 });
+    // The counter ticks about once a second, so poll for "at least 2" rather than an exact value.
+    await expect
+      .poll(async () => Number(await demo.stat("auto-resumes").textContent()), { timeout: 8_000 })
+      .toBeGreaterThanOrEqual(2);
 
     await page.getByTestId("timer-toggle").click();
     await expect(page.getByTestId("timer-countdown")).toHaveText("idle");

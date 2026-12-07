@@ -1,5 +1,6 @@
 import { defineConfig, type UserConfig } from "vite-plus";
 import { extensionPackages } from "./build/extension-plugin";
+import { demoMediaServer } from "./build/demo-media-plugin";
 import { scriptletDevServer } from "./build/scriptlet-dev-plugin";
 import { contentScriptLib, scriptletLib } from "./build/targets";
 
@@ -17,7 +18,7 @@ const buildModes: Record<string, UserConfig["build"]> = {
 export default defineConfig(({ mode }) => ({
   publicDir: false,
   server: { open: process.env.CI ? false : "/demo/" },
-  plugins: mode === "extension" ? [extensionPackages()] : [scriptletDevServer()],
+  plugins: mode === "extension" ? [extensionPackages()] : [scriptletDevServer(), demoMediaServer()],
   build: {
     emptyOutDir: true,
     target: "es2022",
