@@ -13,8 +13,8 @@ export const Timings = {
   pollIntervalMs: 50,
   /** How long to wait for the confirm dialog button before giving up. */
   confirmButtonTimeoutMs: 2000,
-  /** A pause this soon after a Space key press is treated as user-initiated. */
-  spaceKeyWindowMs: 250,
+  /** A pause this soon after a Space key press or a click in the player is user-initiated. */
+  userInputWindowMs: 250,
 } as const;
 
 /** Hosts where the script is allowed to run. Local hosts are used by the dev demo. */

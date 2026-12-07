@@ -18,6 +18,7 @@ export class AutoResumer {
   #running = false;
   #userPaused = false;
   #lastSpaceKeyAt = -Infinity;
+  #lastPlayerClickAt = -Infinity;
 
   constructor(private readonly options: AutoResumerOptions = {}) {}
 
@@ -78,12 +79,14 @@ export class AutoResumer {
   #attachListeners(): void {
     // Capture phase: the page may stop propagation of its own shortcuts.
     window.addEventListener("keydown", this.#onKeyDown, { capture: true });
+    window.addEventListener("click", this.#onClick, { capture: true });
     this.#video?.addEventListener("pause", this.#onPause);
     this.#video?.addEventListener("play", this.#onPlay);
   }
 
   #detachListeners(): void {
     window.removeEventListener("keydown", this.#onKeyDown, { capture: true });
+    window.removeEventListener("click", this.#onClick, { capture: true });
     this.#video?.removeEventListener("pause", this.#onPause);
     this.#video?.removeEventListener("play", this.#onPlay);
   }
@@ -94,22 +97,34 @@ export class AutoResumer {
     }
   };
 
+  /** Clicks don't move focus to the player in every engine (e.g. WebKit), so track them too. */
+  #onClick = (event: MouseEvent): void => {
+    const target = event.target;
+
+    if (target instanceof Element && target.closest(Selectors.PlayerWrapper)) {
+      this.#lastPlayerClickAt = performance.now();
+    }
+  };
+
   #onPause = (): void => {
     const video = this.#video;
 
     if (!video) return;
 
     // A pause is user-initiated when focus is on the player itself, or when it
-    // immediately follows a Space key press (the play/pause shortcut).
+    // immediately follows a click inside the player or a Space key press.
     const focusOnPlayer = [
       Selectors.PlayerWrapper,
       Selectors.PlayButton,
       video,
       video.parentElement,
     ].some(isActiveElement);
-    const spaceKey = performance.now() - this.#lastSpaceKeyAt < Timings.spaceKeyWindowMs;
+    const now = performance.now();
+    const recentInput =
+      now - this.#lastSpaceKeyAt < Timings.userInputWindowMs ||
+      now - this.#lastPlayerClickAt < Timings.userInputWindowMs;
 
-    this.#userPaused = focusOnPlayer || spaceKey;
+    this.#userPaused = focusOnPlayer || recentInput;
 
     if (!this.#userPaused) {
       clearTimeout(this.#resumeTimer);
@@ -117,15 +132,20 @@ export class AutoResumer {
       return;
     }
 
-    this.#lastSpaceKeyAt = -Infinity;
+    this.#resetUserInput();
     blurActiveElement();
   };
 
   #onPlay = (): void => {
     this.#userPaused = false;
-    this.#lastSpaceKeyAt = -Infinity;
+    this.#resetUserInput();
     blurActiveElement();
   };
+
+  #resetUserInput(): void {
+    this.#lastSpaceKeyAt = -Infinity;
+    this.#lastPlayerClickAt = -Infinity;
+  }
 
   #resume = async (): Promise<void> => {
     const video = this.#video;
