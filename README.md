@@ -4,7 +4,9 @@
 
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
 A small draggable pane in the bottom-right corner shows when playback was last resumed and lets you
-toggle the behaviour on and off.
+toggle the behaviour on and off. The on/off choice and the pane's position are saved and shared
+by all YouTube tabs: in extension storage for the extension, in the site's `localStorage` for the
+scriptlet (or in memory if neither is available).
 
 Ships in two forms:
 
@@ -74,12 +76,14 @@ First run: `bunx playwright install chromium webkit`.
 
 ```
 src/
-  components/   UI components (StatusPane = DragHandle + StatusText + ToggleSwitch)
+  components/   UI components in a shadow root (StatusPane = DragHandle + StatusIcon + StatusText + ToggleSwitch)
+  storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
   core/         AutoResumer: watches the <video> element and resumes playback
   utils/        DOM and time helpers
   entries/      Build entries: scriptlet.ts and content-script.ts
   test/         Unit test helpers (fake <video>, player DOM)
-  app.ts        Wires the UI to the AutoResumer
+  settings.ts   Typed, validated settings (enabled, position) on top of a store
+  app.ts        Wires the UI to the AutoResumer and the saved settings
   bootstrap.ts  Host guard + start after page load
 build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
 demo/           Demo page: fake player, case controls, timers, event log

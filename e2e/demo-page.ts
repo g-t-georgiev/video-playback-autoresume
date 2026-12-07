@@ -24,7 +24,7 @@ export class DemoPage {
 
     const text = page.locator(".status-text");
     this.widget = {
-      pane: page.locator("div:has(> .status-text)"),
+      pane: page.locator(".status-pane"),
       text,
       toggle: page.locator(".status-switch"),
       checkbox: page.locator(".status-switch input"),
