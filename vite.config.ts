@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: "happy-dom",
-    include: ["src/**/*.test.ts", "build/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "build/**/*.test.ts", "lint/**/*.test.ts"],
     restoreMocks: true,
   },
   fmt: {
@@ -50,6 +50,11 @@ export default defineConfig(({ mode }) => ({
   },
   lint: {
     ignorePatterns: ["dist/**", "test-results/**", "playwright-report/**"],
+    jsPlugins: ["./lint/plugin.ts"],
+    rules: {
+      // Double quotes everywhere; single quotes only to avoid escaping a double quote.
+      "project/double-quotes": "error",
+    },
     options: {
       typeAware: true,
       typeCheck: true,
