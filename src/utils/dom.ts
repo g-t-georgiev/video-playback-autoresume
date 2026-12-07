@@ -1,34 +1,59 @@
 export interface FindElementOptions {
-  /** Polling interval in milliseconds. */
-  interval?: number;
-  /** Give up after this many milliseconds. Omit to poll until found. */
+  /** Give up after this many milliseconds. Omit to wait until found. */
   timeout?: number;
+  /** Skip matches that aren't rendered, e.g. a closed dialog YouTube keeps in the DOM. */
+  visible?: boolean;
 }
 
+/** Attribute changes that can show or hide an existing element. */
+const VISIBILITY_ATTRIBUTES = ["class", "style", "hidden", "aria-hidden", "open"];
+
 /**
- * Resolves with the first element matching `selector`, polling until it appears.
- * Resolves with `null` once `timeout` elapses.
+ * Resolves with the first element matching `selector`, waiting for DOM changes
+ * (not polling) until one appears. Resolves with `null` once `timeout` elapses.
  */
 export function findElement<E extends Element = HTMLElement>(
   selector: string,
-  { interval = 50, timeout }: FindElementOptions = {},
+  { timeout, visible = false }: FindElementOptions = {},
 ): Promise<E | null> {
+  const match = (): E | null => {
+    for (const element of document.querySelectorAll<E>(selector)) {
+      if (!visible || isVisible(element)) return element;
+    }
+    return null;
+  };
+
   return new Promise((resolve) => {
-    const deadline = timeout === undefined ? Infinity : Date.now() + timeout;
+    const found = match();
+    if (found) {
+      resolve(found);
+      return;
+    }
 
-    const poll = () => {
-      const element = document.querySelector<E>(selector);
-
-      if (element || Date.now() >= deadline) {
-        resolve(element);
-        return;
-      }
-
-      setTimeout(poll, interval);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (element: E | null) => {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve(element);
     };
+    const observer = new MutationObserver(() => {
+      const element = match();
+      if (element) finish(element);
+    });
 
-    poll();
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: visible,
+      attributeFilter: visible ? VISIBILITY_ATTRIBUTES : undefined,
+    });
+    if (timeout !== undefined) timer = setTimeout(() => finish(null), timeout);
   });
+}
+
+/** Whether `element` is rendered. Engines without `checkVisibility` treat every element as visible. */
+export function isVisible(element: Element): boolean {
+  return typeof element.checkVisibility === "function" ? element.checkVisibility() : true;
 }
 
 /** Whether the focused element is `target`, or matches it when `target` is a selector. */
@@ -45,11 +70,14 @@ export function blurActiveElement(): void {
   (document.activeElement as HTMLElement | null)?.blur?.();
 }
 
-/** Resolves once the document has fully loaded. */
-export function whenLoaded(): Promise<void> {
-  if (document.readyState === "complete") return Promise.resolve();
+/**
+ * Resolves once the document has been parsed. There's no need to wait for
+ * images and other subresources (`load`): the widget only needs `<body>`.
+ */
+export function whenReady(): Promise<void> {
+  if (document.readyState !== "loading") return Promise.resolve();
 
   return new Promise((resolve) => {
-    window.addEventListener("load", () => resolve(), { once: true });
+    document.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
   });
 }

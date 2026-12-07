@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { blurActiveElement, findElement, isActiveElement, whenLoaded } from "./dom";
+import { blurActiveElement, findElement, isActiveElement, whenReady } from "./dom";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -16,23 +16,36 @@ describe("findElement", () => {
     await expect(findElement("p")).resolves.toBe(el);
   });
 
-  it("polls until the element appears", async () => {
-    const promise = findElement("p", { interval: 50 });
+  it("waits for the element to be added", async () => {
+    const promise = findElement("p");
     const el = document.createElement("p");
 
     await vi.advanceTimersByTimeAsync(120);
     document.body.append(el);
-    await vi.advanceTimersByTimeAsync(50);
 
     await expect(promise).resolves.toBe(el);
   });
 
-  it("resolves null after the timeout", async () => {
-    const promise = findElement("p", { interval: 50, timeout: 200 });
+  it("with `visible`, skips hidden matches until one is shown", async () => {
+    const el = document.createElement("p");
+    el.hidden = true;
+    document.body.append(el);
+
+    const promise = findElement("p", { visible: true });
+    await vi.advanceTimersByTimeAsync(50);
+    el.hidden = false;
+
+    await expect(promise).resolves.toBe(el);
+  });
+
+  it("resolves null after the timeout and stops watching", async () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const promise = findElement("p", { timeout: 200 });
 
     await vi.advanceTimersByTimeAsync(250);
 
     await expect(promise).resolves.toBeNull();
+    expect(disconnect).toHaveBeenCalled();
   });
 });
 
@@ -66,22 +79,22 @@ describe("blurActiveElement", () => {
   });
 });
 
-describe("whenLoaded", () => {
-  it("resolves right away once the document is complete", async () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+describe("whenReady", () => {
+  it.each(["interactive", "complete"] as const)("resolves right away when %s", async (state) => {
+    vi.spyOn(document, "readyState", "get").mockReturnValue(state);
 
-    await expect(whenLoaded()).resolves.toBeUndefined();
+    await expect(whenReady()).resolves.toBeUndefined();
   });
 
-  it("waits for the load event otherwise", async () => {
+  it("waits for DOMContentLoaded while loading", async () => {
     vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
     const done = vi.fn();
 
-    void whenLoaded().then(done);
+    void whenReady().then(done);
     await Promise.resolve();
     expect(done).not.toHaveBeenCalled();
 
-    window.dispatchEvent(new Event("load"));
+    document.dispatchEvent(new Event("DOMContentLoaded"));
     await vi.waitFor(() => expect(done).toHaveBeenCalled());
   });
 });
