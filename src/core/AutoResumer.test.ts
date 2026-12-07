@@ -145,6 +145,24 @@ describe("AutoResumer", () => {
     expect(video.play).not.toHaveBeenCalled();
   });
 
+  it("does not take its own click on the dialog for the user's", async () => {
+    // The dialog may sit inside the player (it does in the demo), and the next
+    // prompt can follow right after the resumer confirmed the last one.
+    const { wrapper, video } = createPlayerDom();
+    await resumer.start();
+
+    showConfirmDialog({ parent: wrapper });
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+    expect(video.play).toHaveBeenCalledTimes(1);
+
+    showConfirmDialog({ parent: wrapper });
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.play).toHaveBeenCalledTimes(2);
+  });
+
   it("still resumes after a click outside the player", async () => {
     const { video } = createPlayerDom();
     const elsewhere = document.createElement("button");
