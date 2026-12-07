@@ -26,8 +26,43 @@ bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only
 bun run check            # format + lint + type check
 bun run fix              # auto-fix formatting and lint
-bun run test             # unit tests
+bun run test             # unit tests (Vitest + happy-dom)
+bun run test:watch       # unit tests in watch mode
+bun run test:e2e         # builds the extension, then runs Playwright e2e tests
+bun run test:all         # unit + e2e
 ```
+
+Code style lives in the `fmt` block of `vite.config.ts` (plus `.editorconfig`), so it applies to
+every editor and to `bun run check`. For VS Code, install the recommended Vite+ extension pack and
+enable format on save in your user settings.
+
+Line endings are always LF (enforced by `.gitattributes`), regardless of `core.autocrlf`.
+
+### Demo
+
+`bun run dev` opens `/demo/`: a fake YouTube-like player (a generated canvas video stream) with
+the widget injected exactly like the Brave scriptlet, as a classic IIFE script served from
+`/user-video-autoresume.js` and rebuilt whenever `src/` changes.
+
+- **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
+  a user pause, swap the `<video>` element (like YouTube navigation), or play.
+- **Timers**: run any case after N seconds, once or repeating, with a live countdown.
+- **User pauses**: click the video or ▶/❚❚, or press <kbd>Space</kbd> on the focused player. The
+  widget should leave these alone.
+- **State and event log**: counters for pauses, prompts, auto-resumes and widget confirmations,
+  plus a timestamped log of every play/pause and who caused it.
+
+### Tests
+
+- **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, DOM helpers, `AutoResumer`
+  with a fake `<video>` and fake timers, app wiring and manifest generation.
+- **E2E** (`e2e/`, Playwright + Chromium):
+  - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
+  - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
+    demo under `https://www.youtube.com/` to check that the content script is injected and works,
+    and that it isn't injected on other sites.
+
+First run: `bunx playwright install chromium`.
 
 ### Project layout
 
@@ -37,10 +72,12 @@ src/
   core/         AutoResumer: watches the <video> element and resumes playback
   utils/        DOM and time helpers
   entries/      Build entries: scriptlet.ts and content-script.ts
+  test/         Unit test helpers (fake <video>, player DOM)
   app.ts        Wires the UI to the AutoResumer
   bootstrap.ts  Host guard + start after page load
-build/          Extension manifest generator and Vite plugin
-demo/           Local demo page for `bun run dev`
+build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
+demo/           Demo page: fake player, case controls, timers, event log
+e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
 ```
 
 ## Installing
