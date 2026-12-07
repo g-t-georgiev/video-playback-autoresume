@@ -127,6 +127,19 @@ test.describe("toggle", () => {
     await demo.expectPlaying();
     await expect(demo.prompt).toHaveCount(0);
   });
+
+  test("remembers being turned off across reloads", async ({ page }) => {
+    await demo.widget.toggle.click();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+
+    await page.reload();
+    await expect(demo.widget.text).toBeVisible();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+
+    await demo.force("prompt");
+    await page.waitForTimeout(1_500);
+    await demo.expectPaused();
+  });
 });
 
 test.describe("timers", () => {
@@ -169,4 +182,10 @@ test("the widget can be dragged around", async ({ page }) => {
   const after = (await demo.widget.pane.boundingBox())!;
   expect(after.x).toBeLessThan(before.x);
   expect(after.y).toBeLessThan(before.y);
+
+  await page.reload();
+  await expect(demo.widget.pane).toBeVisible();
+  const restored = (await demo.widget.pane.boundingBox())!;
+  expect(restored.x).toBeCloseTo(after.x, 0);
+  expect(restored.y).toBeCloseTo(after.y, 0);
 });

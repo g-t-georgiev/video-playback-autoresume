@@ -1,64 +1,65 @@
+import type { Position } from "../settings";
 import { createElement, type Component } from "./Component";
 
-/** A grip that lets the user drag `target` around the viewport. */
+export interface DragHandleOptions {
+  /** Called once a drag that moved the target ends, with its final position. */
+  onDragEnd?: (position: Position) => void;
+}
+
+/**
+ * A grip that lets the user drag `target` around the viewport. Uses Pointer
+ * Events, so mouse, touch and pen all work.
+ */
 export class DragHandle implements Component<HTMLSpanElement> {
   readonly element: HTMLSpanElement;
 
   #dragging = false;
+  #moved = false;
   #offsetTop = 0;
   #offsetLeft = 0;
 
-  constructor(private readonly target: HTMLElement) {
-    this.element = createElement("span", {
-      className: "status-drag",
-      style: {
-        display: "inline-block",
-        width: "7px",
-        height: "30px",
-        marginRight: "5px",
-        backgroundColor: "#818a93",
-        borderRadius: "25px 0 0 25px / 18px 0 0 18px",
-        cursor: "grab",
-      },
-    });
-    this.element.title = "Drag auto-confirm status UI";
+  constructor(
+    private readonly target: HTMLElement,
+    private readonly options: DragHandleOptions = {},
+  ) {
+    this.element = createElement("span", { className: "status-drag" });
+    this.element.title = "Drag to move";
+    this.element.setAttribute("aria-hidden", "true");
 
-    this.element.addEventListener("mousedown", this.#onGrab);
+    this.element.addEventListener("pointerdown", this.#onGrab);
   }
 
   destroy(): void {
-    this.element.removeEventListener("mousedown", this.#onGrab);
+    this.element.removeEventListener("pointerdown", this.#onGrab);
     this.#onRelease();
     this.element.remove();
   }
 
-  #onGrab = (event: MouseEvent): void => {
-    if (this.#dragging) return;
+  #onGrab = (event: PointerEvent): void => {
+    if (this.#dragging || event.button !== 0) return;
 
-    const bounds = this.element.getBoundingClientRect();
+    // Keep the grab point under the pointer, wherever on the pane it is.
+    const bounds = this.target.getBoundingClientRect();
 
+    event.preventDefault();
     this.#dragging = true;
+    this.#moved = false;
     this.#offsetTop = event.clientY - bounds.top;
     this.#offsetLeft = event.clientX - bounds.left;
-    this.element.style.cursor = "grabbing";
+    this.target.classList.add("is-dragging");
 
-    document.addEventListener("mouseup", this.#onRelease);
-    document.addEventListener("mousemove", this.#onMove);
+    document.addEventListener("pointerup", this.#onRelease);
+    document.addEventListener("pointercancel", this.#onRelease);
+    document.addEventListener("pointermove", this.#onMove);
   };
 
-  #onMove = (event: MouseEvent): void => {
+  #onMove = (event: PointerEvent): void => {
     if (!this.#dragging) return;
 
-    const maxTop = window.innerHeight - this.target.clientHeight;
-    const maxLeft = window.innerWidth - this.target.clientWidth;
-    const top = clamp(event.clientY - this.#offsetTop, 0, maxTop);
-    const left = clamp(event.clientX - this.#offsetLeft, 0, maxLeft);
-
-    Object.assign(this.target.style, {
-      top: `${top}px`,
-      left: `${left}px`,
-      bottom: "auto",
-      right: "auto",
+    this.#moved = true;
+    placeInViewport(this.target, {
+      top: event.clientY - this.#offsetTop,
+      left: event.clientX - this.#offsetLeft,
     });
   };
 
@@ -66,13 +67,38 @@ export class DragHandle implements Component<HTMLSpanElement> {
     if (!this.#dragging) return;
 
     this.#dragging = false;
-    this.element.style.cursor = "grab";
+    this.target.classList.remove("is-dragging");
 
-    document.removeEventListener("mouseup", this.#onRelease);
-    document.removeEventListener("mousemove", this.#onMove);
+    document.removeEventListener("pointerup", this.#onRelease);
+    document.removeEventListener("pointercancel", this.#onRelease);
+    document.removeEventListener("pointermove", this.#onMove);
+
+    if (this.#moved) {
+      this.options.onDragEnd?.({
+        top: parseFloat(this.target.style.top),
+        left: parseFloat(this.target.style.left),
+      });
+    }
   };
 }
 
+/** Moves a fixed-position `target` to `position`, kept fully inside the viewport. */
+export function placeInViewport(target: HTMLElement, position: Position): Position {
+  const clamped = {
+    top: clamp(position.top, 0, window.innerHeight - target.offsetHeight),
+    left: clamp(position.left, 0, window.innerWidth - target.offsetWidth),
+  };
+
+  Object.assign(target.style, {
+    top: `${clamped.top}px`,
+    left: `${clamped.left}px`,
+    bottom: "auto",
+    right: "auto",
+  });
+
+  return clamped;
+}
+
 function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+  return Math.min(Math.max(value, min), Math.max(min, max));
 }

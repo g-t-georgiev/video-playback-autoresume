@@ -20,6 +20,8 @@ export function createManifest(target: ExtensionTarget): Record<string, unknown>
     version: pkg.version,
     description: pkg.description,
     icons: manifestIcons(),
+    // Saves the widget's on/off state and position. Shows no install-time warning.
+    permissions: ["storage"],
     content_scripts: [
       {
         matches: ["*://*.youtube.com/*"],

@@ -11,6 +11,7 @@ describe("createManifest", () => {
     expect(manifest.content_scripts).toEqual([
       expect.objectContaining({ js: ["content.js"], matches: ["*://*.youtube.com/*"] }),
     ]);
+    expect(manifest.permissions).toEqual(["storage"]);
   });
 
   it("adds a Gecko id only for Firefox", () => {

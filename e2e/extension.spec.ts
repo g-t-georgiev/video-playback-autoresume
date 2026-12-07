@@ -61,6 +61,19 @@ test("the content script resumes and confirms the prompt", async ({ page }) => {
   await expect(demo.stat("widget-confirms")).toHaveText("1");
 });
 
+test("the content script saves the toggle in extension storage", async ({ page }) => {
+  const demo = new DemoPage(page);
+  await demo.goto(`${YOUTUBE}/demo/`);
+
+  await demo.widget.toggle.click();
+  await page.reload();
+  await expect(demo.widget.text).toBeVisible();
+
+  await expect(demo.widget.checkbox).not.toBeChecked();
+  // Saved by the extension, not in the page's own storage.
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
 test("the content script is not injected on other sites", async ({ page }) => {
   await page.goto(`${BASE_URL}/demo/`);
   await page.route("**/user-video-autoresume.js", (route) =>
