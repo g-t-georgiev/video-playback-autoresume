@@ -22,7 +22,7 @@ dev dependency.
 
 ```bash
 bun install
-bun run dev              # demo page at /demo/
+bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
 bun run build            # both distributions
 bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only

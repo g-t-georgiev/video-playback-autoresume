@@ -35,7 +35,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `bun run dev --port ${PORT} --strictPort --open false`,
+    // `--open` takes a path (`--open false` opened /false), so disable it the Vite way.
+    command: `bun run dev --port ${PORT} --strictPort`,
+    env: { BROWSER: "none" },
     url: `${BASE_URL}/demo/`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
