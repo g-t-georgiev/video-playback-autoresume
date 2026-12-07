@@ -17,7 +17,7 @@ export class AutoResumer {
   #resumeTimer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
   #userPaused = false;
-  #spaceKeyPressed = false;
+  #lastSpaceKeyAt = -Infinity;
 
   constructor(private readonly options: AutoResumerOptions = {}) {}
 
@@ -25,6 +25,10 @@ export class AutoResumer {
     return this.#running;
   }
 
+  /**
+   * Starts watching. Listeners are attached synchronously; the returned promise
+   * settles once an already-open prompt (if any) has been handled.
+   */
   async start(): Promise<void> {
     if (this.#running) return;
 
@@ -32,25 +36,24 @@ export class AutoResumer {
     this.#userPaused = false;
     this.#video = document.querySelector<HTMLVideoElement>(Selectors.Video);
 
-    try {
-      if (this.#video?.paused) {
-        const confirmButton = await this.#findConfirmButton();
+    this.#attachListeners();
+    this.#observer = new MutationObserver(this.#syncVideoElement);
+    this.#observer.observe(document.body, { childList: true, subtree: true });
 
-        if (confirmButton) {
-          confirmButton.click();
-          await this.#video.play();
-        }
+    // The prompt may already be on screen when the script starts.
+    const video = this.#video;
+    if (!video?.paused) return;
+
+    try {
+      const confirmButton = await this.#findConfirmButton();
+
+      if (confirmButton && this.#running) {
+        confirmButton.click();
+        await video.play();
       }
     } catch (error) {
       console.warn(error);
     }
-
-    // `stop()` may have been called while awaiting the prompt.
-    if (!this.#running) return;
-
-    this.#attachListeners();
-    this.#observer = new MutationObserver(this.#syncVideoElement);
-    this.#observer.observe(document.body, { childList: true, subtree: true });
   }
 
   stop(): void {
@@ -73,20 +76,21 @@ export class AutoResumer {
   };
 
   #attachListeners(): void {
-    window.addEventListener("keyup", this.#onKeyUp);
+    // Capture phase: the page may stop propagation of its own shortcuts.
+    window.addEventListener("keydown", this.#onKeyDown, { capture: true });
     this.#video?.addEventListener("pause", this.#onPause);
     this.#video?.addEventListener("play", this.#onPlay);
   }
 
   #detachListeners(): void {
-    window.removeEventListener("keyup", this.#onKeyUp);
+    window.removeEventListener("keydown", this.#onKeyDown, { capture: true });
     this.#video?.removeEventListener("pause", this.#onPause);
     this.#video?.removeEventListener("play", this.#onPlay);
   }
 
-  #onKeyUp = (event: KeyboardEvent): void => {
+  #onKeyDown = (event: KeyboardEvent): void => {
     if (event.code === "Space" || event.key === " ") {
-      this.#spaceKeyPressed = true;
+      this.#lastSpaceKeyAt = performance.now();
     }
   };
 
@@ -95,27 +99,31 @@ export class AutoResumer {
 
     if (!video) return;
 
-    // A pause is considered user-initiated when focus is on the player itself.
-    this.#userPaused = [
+    // A pause is user-initiated when focus is on the player itself, or when it
+    // immediately follows a Space key press (the play/pause shortcut).
+    const focusOnPlayer = [
       Selectors.PlayerWrapper,
       Selectors.PlayButton,
       video,
       video.parentElement,
     ].some(isActiveElement);
+    const spaceKey = performance.now() - this.#lastSpaceKeyAt < Timings.spaceKeyWindowMs;
 
-    if (!this.#userPaused && !this.#spaceKeyPressed) {
+    this.#userPaused = focusOnPlayer || spaceKey;
+
+    if (!this.#userPaused) {
       clearTimeout(this.#resumeTimer);
       this.#resumeTimer = setTimeout(this.#resume, Timings.resumeDelayMs);
       return;
     }
 
-    this.#spaceKeyPressed = false;
+    this.#lastSpaceKeyAt = -Infinity;
     blurActiveElement();
   };
 
   #onPlay = (): void => {
     this.#userPaused = false;
-    this.#spaceKeyPressed = false;
+    this.#lastSpaceKeyAt = -Infinity;
     blurActiveElement();
   };
 
@@ -129,7 +137,9 @@ export class AutoResumer {
       this.options.onResume?.(new Date());
 
       const confirmButton = await this.#findConfirmButton();
-      confirmButton?.click();
+
+      // `stop()` may have been called while waiting for the dialog.
+      if (this.#running) confirmButton?.click();
     } catch (error) {
       console.warn("Couldn't resume video playback.\n", error);
     }
