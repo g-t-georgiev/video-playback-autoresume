@@ -234,11 +234,8 @@ function expectAt(actual: { x: number; y: number }, x: number, y: number): void 
 }
 
 test("the widget follows the pointer exactly and stays put on release", async ({ page }) => {
-  for (const [selector, fx, fy] of [
-    [".status-drag", 0.5, 0.15],
-    [".status-drag", 0.5, 0.85],
-    [".status-icon-button", 0.8, 0.8],
-  ] as const) {
+  /** Drags by (dx, dy) from a point on `selector`, checking the pane every step of the way. */
+  async function drag(selector: string, fx: number, fy: number, dx: number, dy: number) {
     const start = (await demo.widget.pane.boundingBox())!;
     const handle = (await page.locator(selector).boundingBox())!;
     const x = handle.x + handle.width * fx;
@@ -246,25 +243,29 @@ test("the widget follows the pointer exactly and stays put on release", async ({
 
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x - 1, y - 1);
-    const first = (await demo.widget.pane.boundingBox())!;
-    await page.mouse.move(x - 300, y - 200, { steps: 8 });
+    await page.mouse.move(x + Math.sign(dx), y + Math.sign(dy));
+    expectAt(
+      (await demo.widget.pane.boundingBox())!,
+      start.x + Math.sign(dx),
+      start.y + Math.sign(dy),
+    );
+
+    await page.mouse.move(x + dx, y + dy, { steps: 8 });
     const moved = (await demo.widget.pane.boundingBox())!;
-    await page.mouse.up();
-    const released = (await demo.widget.pane.boundingBox())!;
+    expectAt(moved, start.x + dx, start.y + dy);
 
-    expectAt(first, start.x - 1, start.y - 1);
-    expectAt(moved, start.x - 300, start.y - 200);
-    expectAt(released, moved.x, moved.y);
-
-    // Back to the right half, where the position is saved from the right edge.
-    await page.mouse.move(x - 300, y - 200);
-    await page.mouse.down();
-    await page.mouse.move(x, y, { steps: 8 });
-    const back = (await demo.widget.pane.boundingBox())!;
     await page.mouse.up();
-    expectAt((await demo.widget.pane.boundingBox())!, back.x, back.y);
+    expectAt((await demo.widget.pane.boundingBox())!, moved.x, moved.y);
   }
+
+  // Each drag starts from where the previous one was released, at a different
+  // grab point, alternating between the left half (saved from the left edge)
+  // and the right half (saved from the right edge).
+  await drag(".status-drag", 0.5, 0.15, -300, -200);
+  await drag(".status-drag", 0.5, 0.85, 300, 200);
+  await drag(".status-icon-button", 0.8, 0.8, -300, -200);
+  await drag(".status-icon-button", 0.2, 0.3, 300, 200);
+  await drag(".status-drag", 0.3, 0.5, -300, -200);
 });
 
 test("the widget can be dragged around", async ({ page }) => {

@@ -85,6 +85,8 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
   with a fake `<video>` and fake timers, app wiring and manifest generation.
 - **E2E** (`e2e/`, Playwright):
   - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
+  - `scriptlet-scrollbars` project: the drag tests in Chromium with classic scrollbars shown,
+    which headless browsers otherwise hide.
   - `scriptlet-webkit` project: the same suite in WebKit, the Safari engine. It runs on Windows
     and Linux too, so Safari behaviour can be tested without a Mac.
   - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
