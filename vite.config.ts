@@ -1,37 +1,23 @@
 import { defineConfig, type UserConfig } from "vite-plus";
 import { extensionPackages } from "./build/extension-plugin";
+import { scriptletDevServer } from "./build/scriptlet-dev-plugin";
+import { contentScriptLib, scriptletLib } from "./build/targets";
 
 /**
  * Build modes:
  * - `scriptlet`: self-contained IIFE for Brave custom scriptlets → dist/scriptlet/
  * - `extension`: MV3 content script + manifests per browser → dist/extension/<target>/
- * Any other mode (e.g. `vp dev`) serves the demo page.
+ * Any other mode (e.g. `vp dev`) serves the demo page with the scriptlet IIFE.
  */
 const buildModes: Record<string, UserConfig["build"]> = {
-  scriptlet: {
-    outDir: "dist/scriptlet",
-    lib: {
-      entry: "src/entries/scriptlet.ts",
-      formats: ["iife"],
-      name: "VideoPlaybackAutoresume",
-      fileName: () => "user-video-autoresume.js",
-    },
-  },
-  extension: {
-    outDir: "dist/extension",
-    lib: {
-      entry: "src/entries/content-script.ts",
-      formats: ["iife"],
-      name: "VideoPlaybackAutoresume",
-      fileName: () => "content.js",
-    },
-  },
+  scriptlet: { outDir: "dist/scriptlet", lib: scriptletLib },
+  extension: { outDir: "dist/extension", lib: contentScriptLib },
 };
 
 export default defineConfig(({ mode }) => ({
   publicDir: false,
-  server: { open: "/demo/" },
-  plugins: mode === "extension" ? [extensionPackages()] : [],
+  server: { open: process.env.CI ? false : "/demo/" },
+  plugins: mode === "extension" ? [extensionPackages()] : [scriptletDevServer()],
   build: {
     emptyOutDir: true,
     target: "es2022",

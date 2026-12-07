@@ -4,14 +4,117 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Video Playback Autoresume – Demo</title>
-    <style>
-      body {
-        margin: 0;
-        padding: 0;
-        background: #06305e;
-      }
-    </style>
-    <script type="module" src="/src/entries/scriptlet.ts"></script>
+    <link rel="stylesheet" href="./styles.css" />
+
+    <!-- The widget, loaded exactly like the Brave scriptlet: a classic IIFE script. -->
+    <script src="/user-video-autoresume.js"></script>
+    <script type="module" src="./main.ts"></script>
   </head>
-  <body></body>
+  <body>
+    <header class="page-header">
+      <h1>Video Playback Autoresume</h1>
+      <p>
+        A fake player with the widget loaded as an IIFE. Trigger pauses below and watch the widget
+        (bottom-right) resume playback and confirm the prompt, or leave user pauses alone.
+      </p>
+    </header>
+
+    <main class="layout">
+      <section class="player-column" aria-label="Player">
+        <div id="player-host"></div>
+        <p class="hint">
+          Pause as a user by clicking the video, the ▶/❚❚ button, or pressing
+          <kbd>Space</kbd> while the player is focused. The widget should <strong>not</strong>
+          resume those.
+        </p>
+      </section>
+
+      <aside class="panel-column">
+        <section class="panel" aria-labelledby="force-title">
+          <h2 id="force-title">Force a case</h2>
+          <div class="button-grid">
+            <button type="button" data-action="prompt" data-testid="force-prompt">
+              “Continue watching?” prompt
+            </button>
+            <button type="button" data-action="external" data-testid="force-external">
+              External pause (no prompt)
+            </button>
+            <button type="button" data-action="user" data-testid="force-user">User pause</button>
+            <button type="button" data-action="swap" data-testid="force-swap">
+              Swap &lt;video&gt; (navigation)
+            </button>
+            <button type="button" data-action="play" data-testid="force-play">Play</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="timer-title">
+          <h2 id="timer-title">Timers</h2>
+          <form id="timer-form" class="timer-form" data-testid="timer-form">
+            <label>
+              Case
+              <select name="scenario" data-testid="timer-scenario">
+                <option value="prompt">Prompt</option>
+                <option value="external">External pause</option>
+                <option value="user">User pause</option>
+                <option value="swap">Swap &lt;video&gt;</option>
+              </select>
+            </label>
+            <label>
+              Every
+              <input
+                name="delay"
+                type="number"
+                min="1"
+                max="3600"
+                step="1"
+                value="5"
+                data-testid="timer-delay"
+              />
+              s
+            </label>
+            <label class="inline">
+              <input name="repeat" type="checkbox" data-testid="timer-repeat" />
+              Repeat
+            </label>
+            <button type="submit" data-testid="timer-toggle">Start</button>
+            <output data-testid="timer-countdown" class="countdown">idle</output>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="state-title">
+          <h2 id="state-title">State</h2>
+          <dl class="stats">
+            <div>
+              <dt>Player</dt>
+              <dd data-testid="player-state">—</dd>
+            </div>
+            <div>
+              <dt>Pauses</dt>
+              <dd data-counter="pauses" data-testid="stat-pauses">0</dd>
+            </div>
+            <div>
+              <dt>Prompts</dt>
+              <dd data-counter="prompts" data-testid="stat-prompts">0</dd>
+            </div>
+            <div>
+              <dt>Auto-resumes</dt>
+              <dd data-counter="autoResumes" data-testid="stat-auto-resumes">0</dd>
+            </div>
+            <div>
+              <dt>Widget confirms</dt>
+              <dd data-counter="widgetConfirms" data-testid="stat-widget-confirms">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel log-panel" aria-labelledby="log-title">
+          <div class="panel-heading">
+            <h2 id="log-title">Event log</h2>
+            <button type="button" class="link" data-testid="log-clear">Clear</button>
+          </div>
+          <ol class="log" data-testid="log"></ol>
+        </section>
+      </aside>
+    </main>
+  </body>
 </html>
