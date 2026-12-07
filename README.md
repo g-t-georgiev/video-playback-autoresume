@@ -137,6 +137,11 @@ requires an Apple Developer account.
 | `e2e`    | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests    |
 | `safari` | macOS  | Packages the Safari app and uploads it as an artifact            |
 
+After every push to `main` (normally a merged `dev` → `main` release PR),
+`.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:
+it fast-forwards `dev` to `main`, or merges `main` into `dev` if both have new commits, and fails
+without pushing if that merge conflicts.
+
 ## Branching
 
 - `main` is the release branch. It only receives changes through pull requests from `dev`.
