@@ -70,6 +70,15 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run package:safari
+      - name: Upload Xcode build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safari-build-log
+          path: |
+            dist/safari-xcode/xcodebuild.log
+            dist/safari-xcode/**/*.entitlements
+          if-no-files-found: ignore
       - name: Zip app (keeps bundle structure and signature)
         run: ditto -c -k --keepParent "dist/safari/Video Playback Autoresume.app" dist/safari/video-playback-autoresume-safari.zip
       - uses: actions/upload-artifact@v4
