@@ -32,8 +32,10 @@ bun run test:e2e         # builds the extension, then runs Playwright e2e tests
 bun run test:all         # unit + e2e
 ```
 
-Code style lives in the `fmt` block of `vite.config.ts` (plus `.editorconfig`), so it applies to
-every editor and to `bun run check`. For VS Code, install the recommended Vite+ extension pack and
+Code style lives in the `fmt` and `lint` blocks of `vite.config.ts` (plus `.editorconfig`), so it
+applies to every editor and to `bun run check`. Strings use double quotes, enforced by the formatter
+and the custom `project/double-quotes` lint rule in `lint/plugin.ts`. The same conventions are
+spelled out for AI agents in `.claude/rules/` and `.agent/rules/`. For VS Code, install the recommended Vite+ extension pack and
 enable format on save in your user settings.
 
 Line endings are always LF (enforced by `.gitattributes`), regardless of `core.autocrlf`.
@@ -77,6 +79,7 @@ src/
   bootstrap.ts  Host guard + start after page load
 build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
 demo/           Demo page: fake player, case controls, timers, event log
+lint/           Custom Oxlint rules (project/double-quotes)
 e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
 ```
 
