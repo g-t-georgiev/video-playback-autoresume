@@ -1,4 +1,5 @@
 import pkg from "../package.json" with { type: "json" };
+import { manifestIcons } from "./icons";
 
 /**
  * Extension targets. Chrome, Edge, Brave and Opera are all Chromium-based and share
@@ -18,6 +19,7 @@ export function createManifest(target: ExtensionTarget): Record<string, unknown>
     short_name: "Autoresume",
     version: pkg.version,
     description: pkg.description,
+    icons: manifestIcons(),
     content_scripts: [
       {
         matches: ["*://*.youtube.com/*"],

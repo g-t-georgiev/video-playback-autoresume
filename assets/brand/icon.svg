@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Video Playback Autoresume</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123d6b"/>
+      <stop offset="1" stop-color="#06203f"/>
+    </linearGradient>
+  </defs>
+  <!-- Tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
+  <!-- Resume loop: clockwise arc ending in an arrowhead -->
+  <path d="M90.8 34.3 A40 40 0 1 1 50.3 26.4" fill="none" stroke="#22c55e" stroke-width="10" stroke-linecap="round"/>
+  <path d="M63.5 21.6 L46.5 16.1 L54.1 36.7 Z" fill="#22c55e" stroke="#22c55e" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Play -->
+  <path d="M55 46.5 L55 81.5 Q55 85 58 83.3 L84.5 66.6 Q87.5 64 84.5 61.4 L58 44.7 Q55 43 55 46.5 Z" fill="#ffffff"/>
+</svg>

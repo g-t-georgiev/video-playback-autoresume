@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Video Playback Autoresume (small sizes)</title>
+  <!-- Simplified for 16–32 px: flat tile, thicker strokes, no outline. -->
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#0b2c52"/>
+  <path d="M23.42 8.58 A10.5 10.5 0 1 1 11.56 6.48" fill="none" stroke="#22c55e" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M15.37 4.71 L10.04 3.22 L13.08 9.74 Z" fill="#22c55e" stroke="#22c55e" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M13 10.8 L13 21.2 L22 16 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1" stroke-linejoin="round"/>
+</svg>

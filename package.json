@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
