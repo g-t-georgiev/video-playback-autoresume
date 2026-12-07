@@ -225,6 +225,14 @@ describe("bootstrap", () => {
     document.body.replaceChildren();
   });
 
+  it("does nothing inside a frame, e.g. an embedded player", async () => {
+    vi.stubGlobal("location", { hostname: "www.youtube.com" });
+    vi.spyOn(window, "top", "get").mockReturnValue({} as Window);
+
+    await expect(bootstrap()).resolves.toBeUndefined();
+    expect(document.getElementById(HOST_ID)).toBeNull();
+  });
+
   it("does nothing on unsupported hosts", async () => {
     vi.stubGlobal("location", { hostname: "example.com" });
 
