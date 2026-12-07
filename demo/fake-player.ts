@@ -1,6 +1,10 @@
+/** Silent track served by the dev server (see build/demo-media-plugin.ts). */
+const MEDIA_URL = "/demo/silent.wav";
+
 /**
- * A stand-in for the YouTube player. It renders a generated video stream into a
- * real `<video>` element and reproduces the DOM the widget relies on:
+ * A stand-in for the YouTube player. A real `<video>` element plays a generated
+ * silent track (so play/pause behave like real media in every engine), with an
+ * animated canvas on top as the picture. It reproduces the DOM the widget relies on:
  * `.html5-video-player`, `button.ytp-play-button` and the "Continue watching?"
  * dialog with its `button[aria-label="Yes"]`.
  */
@@ -20,7 +24,6 @@ type Listener<K extends keyof PlayerEventMap> = (detail: PlayerEventMap[K]) => v
 
 const WIDTH = 640;
 const HEIGHT = 360;
-const FPS = 30;
 
 export class FakePlayer {
   readonly wrapper: HTMLDivElement;
@@ -29,7 +32,6 @@ export class FakePlayer {
   readonly #stage: HTMLDivElement;
   readonly #canvas = document.createElement("canvas");
   readonly #ctx: CanvasRenderingContext2D;
-  readonly #stream: MediaStream;
   readonly #listeners = new Map<keyof PlayerEventMap, Set<Listener<never>>>();
 
   #video!: HTMLVideoElement;
@@ -64,7 +66,8 @@ export class FakePlayer {
     this.#canvas.width = WIDTH;
     this.#canvas.height = HEIGHT;
     this.#ctx = this.#canvas.getContext("2d")!;
-    this.#stream = this.#canvas.captureStream(FPS);
+    this.#canvas.className = "player-picture";
+    this.#stage.append(this.#canvas);
 
     this.#mountVideo();
     this.#bindUserControls();
@@ -164,7 +167,8 @@ export class FakePlayer {
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
-    video.srcObject = this.#stream;
+    video.loop = true;
+    video.src = MEDIA_URL;
     video.dataset.testid = "video";
     video.dataset.generation = String(++this.#generation);
 
@@ -180,7 +184,7 @@ export class FakePlayer {
     });
 
     this.#video = video;
-    this.#stage.append(video);
+    this.#stage.prepend(video);
     this.#syncState();
   }
 

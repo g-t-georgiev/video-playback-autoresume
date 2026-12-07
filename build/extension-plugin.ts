@@ -1,9 +1,11 @@
 import type { Plugin } from "vite-plus";
+import { iconPath, renderIcons } from "./icons";
 import { CONTENT_SCRIPT_FILE, createManifest, extensionTargets } from "./manifest";
 
 /**
  * Splits the single content-script bundle into one unpacked extension folder per
- * target (`<outDir>/<target>/`), each with its own `manifest.json`.
+ * target (`<outDir>/<target>/`), each with its own `manifest.json` and PNG icons
+ * rendered from the brand SVGs.
  */
 export function extensionPackages(): Plugin {
   return {
@@ -21,7 +23,12 @@ export function extensionPackages(): Plugin {
       const { code, fileName } = entries[0];
       delete bundle[fileName];
 
+      const icons = renderIcons();
+
       for (const target of extensionTargets) {
+        for (const [size, png] of icons) {
+          this.emitFile({ type: "asset", fileName: `${target}/${iconPath(size)}`, source: png });
+        }
         this.emitFile({
           type: "asset",
           fileName: `${target}/${CONTENT_SCRIPT_FILE}`,

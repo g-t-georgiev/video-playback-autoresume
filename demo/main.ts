@@ -81,6 +81,10 @@ const timerToggle = $<HTMLButtonElement>('[data-testid="timer-toggle"]');
 const countdown = $<HTMLOutputElement>('[data-testid="timer-countdown"]');
 const scheduler = new Scheduler();
 
+const setText = (element: HTMLElement, text: string) => {
+  if (element.textContent !== text) element.textContent = text;
+};
+
 timerForm.addEventListener("submit", (event) => {
   event.preventDefault();
 
@@ -103,8 +107,10 @@ timerForm.addEventListener("submit", (event) => {
       scenarios[scenario]();
     },
     onTick: (remaining) => {
-      timerToggle.textContent = remaining === null ? "Start" : "Stop";
-      countdown.textContent = remaining === null ? "idle" : `${(remaining / 1000).toFixed(1)}s`;
+      // Only touch the DOM on change: rewriting the button label every tick can
+      // swallow clicks in some engines.
+      setText(timerToggle, remaining === null ? "Start" : "Stop");
+      setText(countdown, remaining === null ? "idle" : `${(remaining / 1000).toFixed(1)}s`);
     },
   });
 });

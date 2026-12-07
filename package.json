@@ -10,6 +10,7 @@
     "build": "bun run build:scriptlet && bun run build:extension",
     "build:scriptlet": "vp build --mode scriptlet",
     "build:extension": "vp build --mode extension",
+    "package:safari": "bash scripts/package-safari.sh",
     "check": "vp check",
     "fix": "vp check --fix",
     "test": "vp test",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",

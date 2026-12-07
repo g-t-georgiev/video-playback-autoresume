@@ -90,6 +90,31 @@ describe("AutoResumer", () => {
     expect(video.play).not.toHaveBeenCalled();
   });
 
+  it("does not resume a pause right after a click inside the player", async () => {
+    // Engines like WebKit don't move focus to the player on click.
+    const { video } = createPlayerDom();
+    await resumer.start();
+
+    video.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
+  it("still resumes after a click outside the player", async () => {
+    const { video } = createPlayerDom();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    await resumer.start();
+
+    elsewhere.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+
   it("does not let an old Space key press suppress a later auto-resume", async () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
     const { video } = createPlayerDom();
@@ -97,7 +122,7 @@ describe("AutoResumer", () => {
 
     // Space pressed somewhere that doesn't pause the video (e.g. scrolling).
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
-    now.mockReturnValue(1_000 + Timings.spaceKeyWindowMs + 1);
+    now.mockReturnValue(1_000 + Timings.userInputWindowMs + 1);
 
     video.pause();
     await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);

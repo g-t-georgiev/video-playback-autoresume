@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/brand/icon.svg" width="96" alt="" /></p>
+
 # Video Playback Autoresume
 
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
@@ -20,7 +22,7 @@ dev dependency.
 
 ```bash
 bun install
-bun run dev              # demo page at /demo/
+bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
 bun run build            # both distributions
 bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only
@@ -32,8 +34,10 @@ bun run test:e2e         # builds the extension, then runs Playwright e2e tests
 bun run test:all         # unit + e2e
 ```
 
-Code style lives in the `fmt` block of `vite.config.ts` (plus `.editorconfig`), so it applies to
-every editor and to `bun run check`. For VS Code, install the recommended Vite+ extension pack and
+Code style lives in the `fmt` and `lint` blocks of `vite.config.ts` (plus `.editorconfig`), so it
+applies to every editor and to `bun run check`. Strings use double quotes, enforced by the formatter
+and the custom `project/double-quotes` lint rule in `lint/plugin.ts`. The same conventions are
+spelled out for AI agents in `.claude/rules/` and `.agent/rules/`. For VS Code, install the recommended Vite+ extension pack and
 enable format on save in your user settings.
 
 Line endings are always LF (enforced by `.gitattributes`), regardless of `core.autocrlf`.
@@ -56,13 +60,15 @@ the widget injected exactly like the Brave scriptlet, as a classic IIFE script s
 
 - **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, DOM helpers, `AutoResumer`
   with a fake `<video>` and fake timers, app wiring and manifest generation.
-- **E2E** (`e2e/`, Playwright + Chromium):
+- **E2E** (`e2e/`, Playwright):
   - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
+  - `scriptlet-webkit` project: the same suite in WebKit, the Safari engine. It runs on Windows
+    and Linux too, so Safari behaviour can be tested without a Mac.
   - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
     demo under `https://www.youtube.com/` to check that the content script is injected and works,
     and that it isn't injected on other sites.
 
-First run: `bunx playwright install chromium`.
+First run: `bunx playwright install chromium webkit`.
 
 ### Project layout
 
@@ -77,6 +83,8 @@ src/
   bootstrap.ts  Host guard + start after page load
 build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
 demo/           Demo page: fake player, case controls, timers, event log
+assets/brand/   Icon SVG masters and palette (PNGs are rendered at build time)
+lint/           Custom Oxlint rules (project/double-quotes)
 e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
 ```
 
@@ -106,13 +114,28 @@ Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**
 
 ### Safari
 
-Safari extensions must be wrapped in a native app. On macOS with Xcode installed:
+Safari extensions only run inside a native macOS app built with Xcode, so this step needs a Mac;
+Safari itself has no Windows version. From Windows you can still:
 
-```bash
-xcrun safari-web-extension-converter dist/extension/safari
-```
+- test the widget in **WebKit**, Safari's engine: `bun run test:e2e` includes a WebKit project;
+- get a **ready-built app** from CI: the `safari` job (macOS runner) runs
+  `bun run package:safari` and uploads `video-playback-autoresume-safari.zip` as an artifact.
 
-Then build and run the generated Xcode project and enable the extension in Safari's settings.
+On a Mac, either unzip that artifact or build it yourself with `bun run package:safari`
+(`dist/safari/Video Playback Autoresume.app`). Then open the app once, enable Safari >
+Settings > Developer > **Allow unsigned extensions**, and switch the extension on under
+Settings > Extensions. The app is ad-hoc signed for local use; publishing to the App Store
+requires an Apple Developer account.
+
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
+
+| Job      | Runner | Does                                                             |
+| -------- | ------ | ---------------------------------------------------------------- |
+| `checks` | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact |
+| `e2e`    | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests    |
+| `safari` | macOS  | Packages the Safari app and uploads it as an artifact            |
 
 ## Branching
 
