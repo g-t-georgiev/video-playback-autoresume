@@ -142,6 +142,63 @@ test.describe("toggle", () => {
   });
 });
 
+test.describe("notification", () => {
+  test("shows on resume and can turn auto-resume off", async () => {
+    await demo.force("external");
+    await demo.expectPlaying();
+
+    await expect(demo.widget.toast).toBeVisible();
+    await expect(demo.widget.toast).toContainText("Playback resumed");
+    await demo.widget.toast.getByRole("button", { name: "Turn off" }).click();
+
+    await expect(demo.widget.toast).toBeHidden();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+  });
+
+  test("can be switched off in the options menu", async ({ page }) => {
+    await demo.widget.menuButton.click();
+    await page.getByRole("checkbox", { name: "Notify on resume" }).uncheck();
+
+    await demo.force("external");
+    await demo.expectPlaying();
+    await page.waitForTimeout(300);
+
+    await expect(demo.widget.toast).toBeHidden();
+  });
+});
+
+test.describe("player button", () => {
+  test("toggles auto-resume from the control bar", async () => {
+    await expect(demo.widget.playerButton).toHaveAttribute("aria-pressed", "true");
+
+    await demo.widget.playerButton.click();
+
+    await expect(demo.widget.playerButton).toHaveAttribute("aria-pressed", "false");
+    await expect(demo.widget.checkbox).not.toBeChecked();
+    await demo.expectPlaying();
+  });
+
+  test("can be removed in the options menu", async ({ page }) => {
+    await demo.widget.menuButton.click();
+    await page.getByRole("checkbox", { name: "Button in player" }).uncheck();
+
+    await expect(demo.widget.playerButton).toHaveCount(0);
+  });
+});
+
+test("collapses to its icon and remembers it", async ({ page }) => {
+  await demo.widget.iconButton.click();
+  await expect(demo.widget.text).toBeHidden();
+  await expect(demo.widget.iconButton).toHaveAttribute("aria-expanded", "false");
+
+  await page.reload();
+  await expect(demo.widget.iconButton).toBeVisible();
+  await expect(demo.widget.text).toBeHidden();
+
+  await demo.widget.iconButton.click();
+  await expect(demo.widget.text).toBeVisible();
+});
+
 test.describe("timers", () => {
   test("a one-shot timer triggers the prompt", async ({ page }) => {
     await page.getByTestId("timer-delay").fill("1");

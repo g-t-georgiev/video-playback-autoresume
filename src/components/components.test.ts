@@ -1,45 +1,33 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { DragHandle, placeInViewport } from "./DragHandle";
+import { PlayerButton } from "./PlayerButton";
+import { SettingsMenu } from "./SettingsMenu";
 import { HOST_ID, StatusPane } from "./StatusPane";
 import { StatusText } from "./StatusText";
+import { Toast } from "./Toast";
 import { ToggleSwitch } from "./ToggleSwitch";
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
+const pointer = (type: string, clientX: number, clientY: number) =>
+  new PointerEvent(type, { clientX, clientY, button: 0, bubbles: true });
+
 describe("StatusText", () => {
   const text = (status: StatusText) => status.element.querySelector(".status-text")?.textContent;
-  const count = (status: StatusText) => status.element.querySelector<HTMLElement>(".status-count")!;
 
-  it("starts with a placeholder and no count", () => {
+  it("shows a placeholder, the last resume time, and resets", () => {
     const status = new StatusText("Title");
 
     expect(status.element.querySelector(".status-title")?.textContent).toBe("Title");
     expect(text(status)).toBe("Last: --:--");
-    expect(count(status).hidden).toBe(true);
-  });
 
-  it("shows the last resume time and counts resumes", () => {
-    const status = new StatusText("t");
+    status.setLastResumed(new Date(2026, 0, 1, 9, 3));
+    expect(text(status)).toBe("Last: 09:03");
 
-    status.recordResume(new Date(2026, 0, 1, 9, 3));
-    status.recordResume(new Date(2026, 0, 1, 9, 4));
-
-    expect(text(status)).toBe("Last: 09:04");
-    expect(count(status).hidden).toBe(false);
-    expect(count(status).textContent).toBe("×2");
-    expect(status.resumes).toBe(2);
-  });
-
-  it("resets time and count", () => {
-    const status = new StatusText("t");
-    status.recordResume(new Date());
-
-    status.reset();
-
+    status.setLastResumed(null);
     expect(text(status)).toBe("Last: --:--");
-    expect(count(status).hidden).toBe(true);
   });
 });
 
@@ -106,14 +94,12 @@ describe("ToggleSwitch", () => {
 });
 
 describe("DragHandle", () => {
-  const pointer = (type: string, clientX: number, clientY: number) =>
-    new PointerEvent(type, { clientX, clientY, button: 0, bubbles: true });
-
   function setup(options = {}) {
     const target = document.createElement("div");
-    const handle = new DragHandle(target, options);
-    target.append(handle.element);
+    const grip = document.createElement("span");
+    target.append(grip);
     document.body.append(target);
+    const handle = new DragHandle(grip, target, options);
 
     vi.spyOn(target, "getBoundingClientRect").mockReturnValue(
       DOMRect.fromRect({ x: 100, y: 100, width: 150, height: 40 }),
@@ -121,13 +107,13 @@ describe("DragHandle", () => {
     vi.spyOn(target, "offsetWidth", "get").mockReturnValue(150);
     vi.spyOn(target, "offsetHeight", "get").mockReturnValue(40);
 
-    return { target, handle };
+    return { target, grip, handle };
   }
 
   it("moves the target with the pointer, keeping the grab offset", () => {
-    const { target, handle } = setup();
+    const { target, grip } = setup();
 
-    handle.element.dispatchEvent(pointer("pointerdown", 105, 110));
+    grip.dispatchEvent(pointer("pointerdown", 105, 110));
     document.dispatchEvent(pointer("pointermove", 305, 210));
 
     expect(target.style.left).toBe("300px");
@@ -138,37 +124,63 @@ describe("DragHandle", () => {
   });
 
   it("clamps the target inside the viewport", () => {
-    const { target, handle } = setup();
+    const { target, grip } = setup();
 
-    handle.element.dispatchEvent(pointer("pointerdown", 100, 100));
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
     document.dispatchEvent(pointer("pointermove", -50, 99_999));
 
     expect(target.style.left).toBe("0px");
     expect(target.style.top).toBe(`${window.innerHeight - 40}px`);
   });
 
-  it("stops following the pointer after release and reports the final position", () => {
+  it("reports the final position, anchored to the nearer edge", () => {
     const onDragEnd = vi.fn();
-    const { target, handle } = setup({ onDragEnd });
+    const { target, grip } = setup({ onDragEnd });
 
-    handle.element.dispatchEvent(pointer("pointerdown", 100, 100));
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
     document.dispatchEvent(pointer("pointermove", 200, 150));
     document.dispatchEvent(pointer("pointerup", 200, 150));
     document.dispatchEvent(pointer("pointermove", 300, 300));
 
     expect(target.style.left).toBe("200px");
     expect(target.classList.contains("is-dragging")).toBe(false);
-    expect(onDragEnd).toHaveBeenCalledExactlyOnceWith({ left: 200, top: 150 });
+    expect(onDragEnd).toHaveBeenCalledExactlyOnceWith({ anchor: "left", x: 200, y: 150 });
+
+    grip.dispatchEvent(pointer("pointerdown", 200, 150));
+    document.dispatchEvent(pointer("pointermove", window.innerWidth - 100, 150));
+    document.dispatchEvent(pointer("pointerup", window.innerWidth - 100, 150));
+
+    expect(onDragEnd).toHaveBeenLastCalledWith({ anchor: "right", x: 50, y: 100 });
+    expect(target.style.right).toBe("50px");
+    expect(target.style.left).toBe("auto");
   });
 
-  it("doesn't report a click without movement as a move", () => {
+  it("treats a press without movement as a click, not a drag", () => {
     const onDragEnd = vi.fn();
-    const { handle } = setup({ onDragEnd });
+    const { grip } = setup({ onDragEnd });
+    const click = vi.fn();
+    grip.addEventListener("click", click);
 
-    handle.element.dispatchEvent(pointer("pointerdown", 100, 100));
-    document.dispatchEvent(pointer("pointerup", 100, 100));
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
+    document.dispatchEvent(pointer("pointermove", 101, 101));
+    document.dispatchEvent(pointer("pointerup", 101, 101));
+    grip.click();
 
     expect(onDragEnd).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("swallows the click that ends a drag", () => {
+    const { grip } = setup();
+    const click = vi.fn();
+    grip.addEventListener("click", click);
+
+    grip.dispatchEvent(pointer("pointerdown", 100, 100));
+    document.dispatchEvent(pointer("pointermove", 200, 200));
+    document.dispatchEvent(pointer("pointerup", 200, 200));
+    grip.click();
+
+    expect(click).not.toHaveBeenCalled();
   });
 });
 
@@ -178,44 +190,121 @@ describe("placeInViewport", () => {
     vi.spyOn(target, "offsetWidth", "get").mockReturnValue(100);
     vi.spyOn(target, "offsetHeight", "get").mockReturnValue(40);
 
-    const placed = placeInViewport(target, { left: 99_999, top: -10 });
+    const placed = placeInViewport(target, { anchor: "right", x: 99_999, y: -10 });
 
-    expect(placed).toEqual({ left: window.innerWidth - 100, top: 0 });
+    expect(placed).toEqual({ anchor: "right", x: window.innerWidth - 100, y: 0 });
+    expect(target.style.right).toBe(`${window.innerWidth - 100}px`);
+  });
+});
+
+describe("SettingsMenu", () => {
+  function setup() {
+    const menu = new SettingsMenu([
+      { key: "notify", label: "Notify" },
+      { key: "playerButton", label: "Button" },
+    ]);
+    document.body.append(menu.element);
+    const input = (name: string) =>
+      menu.element.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    return { menu, input };
+  }
+
+  it("opens and closes from its button", () => {
+    const { menu } = setup();
+
+    menu.button.click();
+    expect(menu.open).toBe(true);
+    expect(menu.button.getAttribute("aria-expanded")).toBe("true");
+
+    menu.button.click();
+    expect(menu.open).toBe(false);
+  });
+
+  it("closes on Escape and on a press outside", () => {
+    const { menu } = setup();
+
+    menu.setOpen(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(menu.open).toBe(false);
+
+    menu.setOpen(true);
+    document.body.dispatchEvent(pointer("pointerdown", 0, 0));
+    expect(menu.open).toBe(false);
+  });
+
+  it("reports the user's changes, but not values set from outside", () => {
+    const { menu, input } = setup();
+    const listener = vi.fn();
+    menu.onChange(listener);
+
+    menu.set("notify", true);
+    expect(input("notify").checked).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+
+    input("playerButton").click();
+    expect(listener).toHaveBeenCalledWith("playerButton", true);
   });
 });
 
 describe("StatusPane", () => {
-  it("mounts a shadow host holding handle, icon, text and toggle", () => {
+  const query = <E extends Element>(pane: StatusPane, selector: string) =>
+    pane.root.querySelector<E>(selector)!;
+
+  it("mounts a shadow host holding grip, icon, text, switch and menu", () => {
     const pane = new StatusPane().mount();
 
     expect(document.getElementById(HOST_ID)).toBe(pane.element);
     expect(pane.root.querySelector("style")).not.toBeNull();
     expect([...pane.pane.children]).toEqual([
-      pane.dragHandle.element,
-      pane.icon.element,
+      query(pane, ".status-drag"),
+      pane.iconButton,
       pane.statusText.element,
       pane.toggle.element,
+      pane.menu.element,
     ]);
-  });
-
-  it("keeps its markup out of the page's light DOM", () => {
-    new StatusPane().mount();
-
     expect(document.querySelector(".status-switch")).toBeNull();
   });
 
   it("dims when disabled", () => {
     const pane = new StatusPane().mount();
 
-    pane.setEnabled(true);
-    expect(pane.pane.classList.contains("is-off")).toBe(false);
-
-    pane.setEnabled(false);
+    pane.set("enabled", false);
     expect(pane.pane.classList.contains("is-off")).toBe(true);
+    expect(pane.toggle.checked).toBe(false);
+
+    pane.set("enabled", true);
+    expect(pane.pane.classList.contains("is-off")).toBe(false);
+  });
+
+  it("collapses and expands from the icon button", () => {
+    const pane = new StatusPane().mount();
+    const listener = vi.fn();
+    pane.onChange(listener);
+
+    pane.iconButton.click();
+    expect(pane.pane.classList.contains("is-collapsed")).toBe(true);
+    expect(pane.iconButton.getAttribute("aria-expanded")).toBe("false");
+    expect(listener).toHaveBeenLastCalledWith("collapsed", true);
+
+    pane.iconButton.click();
+    expect(pane.pane.classList.contains("is-collapsed")).toBe(false);
+    expect(listener).toHaveBeenLastCalledWith("collapsed", false);
+  });
+
+  it("reports switch and menu changes", () => {
+    const pane = new StatusPane().mount();
+    const listener = vi.fn();
+    pane.onChange(listener);
+
+    query<HTMLInputElement>(pane, ".status-switch input").click();
+    query<HTMLInputElement>(pane, 'input[name="notify"]').click();
+
+    expect(listener).toHaveBeenCalledWith("enabled", true);
+    expect(listener).toHaveBeenCalledWith("notify", true);
   });
 
   it("restores a saved position", () => {
-    const pane = new StatusPane({ position: { left: 12, top: 34 } }).mount();
+    const pane = new StatusPane({ position: { anchor: "left", x: 12, y: 34 } }).mount();
 
     expect(pane.pane.style.left).toBe("12px");
     expect(pane.pane.style.top).toBe("34px");
@@ -227,5 +316,125 @@ describe("StatusPane", () => {
     pane.destroy();
 
     expect(pane.element.isConnected).toBe(false);
+  });
+});
+
+describe("Toast", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const part = (toast: Toast, selector: string) =>
+    toast.element.shadowRoot!.querySelector<HTMLElement>(selector)!;
+
+  it("shows its content and hides itself after the duration", async () => {
+    const toast = new Toast(1_000);
+
+    toast.show({ title: "Resumed", detail: "14:07" });
+
+    expect(toast.element.isConnected).toBe(true);
+    expect(part(toast, ".toast-title").textContent).toBe("Resumed");
+    expect(part(toast, ".toast-detail").textContent).toBe("14:07");
+    expect(part(toast, ".toast-action").hidden).toBe(true);
+    expect(toast.visible).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(toast.visible).toBe(false);
+  });
+
+  it("stays while hovered", async () => {
+    const toast = new Toast(1_000);
+    toast.show({ title: "t" });
+
+    part(toast, ".toast").dispatchEvent(new PointerEvent("pointerenter"));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(toast.visible).toBe(true);
+
+    part(toast, ".toast").dispatchEvent(new PointerEvent("pointerleave"));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(toast.visible).toBe(false);
+  });
+
+  it("runs its action and closes", () => {
+    const toast = new Toast();
+    const onClick = vi.fn();
+    toast.show({ title: "t", action: { label: "Undo", onClick } });
+
+    part(toast, ".toast-action").click();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(toast.visible).toBe(false);
+  });
+
+  it("can be dismissed", () => {
+    const toast = new Toast();
+    toast.show({ title: "t" });
+
+    part(toast, ".toast-close").click();
+
+    expect(toast.visible).toBe(false);
+  });
+});
+
+describe("PlayerButton", () => {
+  function playerDom() {
+    const player = document.createElement("div");
+    player.className = "html5-video-player";
+    const controls = document.createElement("div");
+    controls.className = "ytp-right-controls";
+    controls.append(document.createElement("button"));
+    player.append(controls);
+    document.body.append(player);
+    return { player, controls };
+  }
+
+  it("attaches to the player's right controls when enabled", () => {
+    const { controls } = playerDom();
+    const button = new PlayerButton(() => {});
+
+    button.enable();
+    expect(controls.firstElementChild).toBe(button.element);
+
+    button.disable();
+    expect(button.element.isConnected).toBe(false);
+  });
+
+  it("re-attaches when the player is rebuilt", () => {
+    const { player } = playerDom();
+    const button = new PlayerButton(() => {});
+    button.enable();
+
+    player.remove();
+    const { controls } = playerDom();
+    document.dispatchEvent(new Event("yt-navigate-finish"));
+
+    expect(controls.contains(button.element)).toBe(true);
+    button.destroy();
+  });
+
+  it("toggles without the click reaching the player", () => {
+    const { player } = playerDom();
+    const onClick = vi.fn();
+    const playerClick = vi.fn();
+    player.addEventListener("click", playerClick);
+    const button = new PlayerButton(onClick);
+    button.enable();
+
+    button.button.click();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(playerClick).not.toHaveBeenCalled();
+    button.destroy();
+  });
+
+  it("reflects the on/off state", () => {
+    const button = new PlayerButton(() => {});
+
+    button.setEnabled(false);
+    expect(button.button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.button.title).toBe("Autoresume is off");
+
+    button.setEnabled(true);
+    button.setLastResumed(new Date(2026, 0, 1, 9, 3));
+    expect(button.button.title).toBe("Autoresume is on (last 09:03)");
   });
 });
