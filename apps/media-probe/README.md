@@ -47,11 +47,23 @@ Only one probe runs per page if several are installed. Events are kept in the si
 
 ## Use
 
-**Popup** (extension): click the toolbar icon on a YouTube tab. Set the scenario you're about to
-test, then do it; the summary and the latest play/pause events update on **Refresh**.
-**Export JSON** saves everything, stacks included; **Clear** deletes it.
+**Panel** (every build: extension, userscript, Brave scriptlet): click **Media probe** at the bottom
+left of a YouTube page. It shows, live:
 
-**Console** (both):
+- **Now**: whether the page is shown and focused, the video playing or paused, the "Continue
+  watching?" prompt, and which Media Session handlers YouTube registered (media keys need `pause`).
+- **Scenario**: type what you're about to test and **Set**, or click a preset (media key, OS media
+  panel, headset button…); every event is labeled with it until you **Clear** it.
+- **Latest play/pause** and **Summary**: the verdicts as they come in.
+- **Export JSON** saves everything, stacks included; **Clear all** deletes it.
+
+Clicks and typing on the panel aren't recorded as input and don't reach YouTube's shortcuts, so
+they don't skew the verdicts. <kbd>Esc</kbd> or **–** collapses it; it remembers being open.
+
+**Popup** (extension): click the toolbar icon on a YouTube tab: the same scenario field, summary and
+latest events, updated on **Refresh**.
+
+**Console** (every build):
 
 ```js
 mediaProbe.mark("media key"); // label what you're about to do; mark() clears it
@@ -89,14 +101,15 @@ The e2e tests (`bun run test:e2e`) run the extension in Chromium, and the usersc
 and in WebKit (Safari's engine). They use a fake watch page served under `www.youtube.com`, whose
 own script registers Media Session handlers like YouTube does:
 
-| Case                                   | Result                                                    |
-| -------------------------------------- | --------------------------------------------------------- |
-| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script |
-| Click on the player                    | `user-input`, call from page script                       |
-| `pause()` from the console (DevTools)  | `console`                                                 |
-| The page pausing on a timer            | `page-script`, no input                                   |
-| The page's `pause` handler run         | `media-session`                                           |
-| Popup                                  | Shows the recordings, sets the scenario                   |
+| Case                                   | Result                                                         |
+| -------------------------------------- | -------------------------------------------------------------- |
+| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script      |
+| Click on the player                    | `user-input`, call from page script                            |
+| `pause()` from the console (DevTools)  | `console`                                                      |
+| The page pausing on a timer            | `page-script`, no input                                        |
+| The page's `pause` handler run         | `media-session`                                                |
+| Popup (extension)                      | Shows the recordings, sets the scenario                        |
+| Panel (every build)                    | Live state and recordings, scenario, export; own input ignored |
 
 The `media-session` case calls the page's handler the way the browser does on a media key. A real
 media key can't be automated. It goes from the OS to the browser, which then calls the handler.
@@ -115,7 +128,9 @@ user's.
 
 ## Limits
 
-- Console detection is per engine: Chromium `<anonymous>`, Firefox `debugger eval code`; Safari's
-  is unverified, and its e2e test skips in WebKit, whose stacks don't mark Playwright's
-  `evaluate()`. Async hops (timers, promises) cut stacks.
+- Console detection is per engine: Chromium `<anonymous>`, Firefox `debugger eval code`, WebKit
+  frames with no location at all (`@`, `global code@`: code without a source URL, as the console
+  and Playwright's `evaluate()` run; page scripts always have one). The WebKit rule is covered by
+  the e2e tests in Playwright's WebKit; Safari's own console is unverified. Async hops (timers,
+  promises) cut stacks.
 - The output isn't minified: the call tracer recognizes its own stack frames by their names.

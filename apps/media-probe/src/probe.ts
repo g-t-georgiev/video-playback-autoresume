@@ -8,6 +8,10 @@ export interface Snapshot {
   scenario: string | null;
   total: number;
   lateInstall: boolean;
+  /** Whether the browser has the Media Session API. */
+  mediaSession: boolean;
+  /** Media Session actions the page has a handler for now, e.g. `pause` (media keys). */
+  handlers: string[];
   summary: Row[];
   /** The latest play/pause events, newest first. */
   recent: Row[];
@@ -30,6 +34,8 @@ export interface MediaProbe {
   download(): void;
   /** Deletes all events, stored ones included. */
   clear(): void;
+  /** Calls `listener` after each new event (and after `clear()`); returns a function that stops it. */
+  subscribe(listener: () => void): () => void;
 }
 
 declare global {
@@ -80,6 +86,11 @@ export function installProbe(
   let nextMediaId = 1;
   let scenario: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const handlers = new Set<string>();
   const lateInstall = document.readyState !== "loading";
 
   const mediaId = (media: HTMLMediaElement): number => {
@@ -115,11 +126,14 @@ export function installProbe(
       ...data,
     });
     saveTimer ??= setTimeout(save, 1000);
+    notify();
   };
 
   tracker.onSignal((signal) => {
     switch (signal.kind) {
       case "handler":
+        if (signal.registered) handlers.add(signal.action);
+        else handlers.delete(signal.action);
         record({
           kind: "handler",
           action: signal.action,
@@ -206,6 +220,8 @@ export function installProbe(
       scenario,
       total: events.length,
       lateInstall,
+      mediaSession: typeof window.MediaSession === "function",
+      handlers: [...handlers],
       summary: summaryRows(events),
       recent: reportRows(events).slice(-recent).reverse(),
     }),
@@ -225,6 +241,11 @@ export function installProbe(
       events.length = 0;
       storage.removeItem(STORAGE_KEY);
       console.info("[media-probe] cleared");
+      notify();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 
