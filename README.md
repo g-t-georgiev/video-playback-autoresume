@@ -57,26 +57,33 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 | `checks`  | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
 | `e2e`     | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
 | `e2e-os`  | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
-| `safari`  | macOS   | Packages the Safari apps (script and media probe) and uploads them as artifacts         |
 | `release` | Ubuntu  | On `main`, after all the others: tags and publishes a new version (see Releases)        |
 
 The repository is private, so every job spends the account's Actions minutes, and Windows bills
-2x and macOS 10x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
+2x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
 
 - **Docs only** (`*.md`, `.agent/`, `.claude/`, `.vscode/`): nothing else runs.
 - **`e2e-os`**: the script's source, build, demo and `e2e/os/`, the shared packages, and the
   toolchain (`package.json`, `bun.lock`, root configs, the workflow and `.github/actions/`).
-- **`safari`**: the extension kit, each app's manifest, icon and target files and `assets/brand/`,
-  either `package.json`, `bun.lock`, the workflow and `.github/actions/`.
-- **Pushes to `dev`** (a PR just merged) skip `e2e-os` and `safari`: the PR ran them on the same
-  code.
+- **Pushes to `dev`** (a PR just merged) skip `e2e-os`: the PR ran it on the same code.
 - **Pushes to `main`, PRs into `main` (releases) and manual runs** (**Actions › CI › Run
   workflow**) run everything.
 
-`e2e-os` and `safari` also wait for `checks`, so a lint or unit-test failure doesn't spend Windows
-or macOS minutes. A newer push cancels the run in progress for the same branch or PR. Every job
+`e2e-os` also waits for `checks`, so a lint or unit-test failure doesn't spend Windows minutes. A newer push cancels the run in progress for the same branch or PR. Every job
 installs through `.github/actions/setup`, which restores Bun's package cache; Playwright's browsers
 are cached on Linux and Windows. Build artifacts are kept 14 days, failure reports 7.
+
+The **Safari app** is built only by hand: macOS runners bill 10x Linux minutes and are often busy
+(a job can be cancelled after 15 minutes without one). Run **Actions › Safari app › Run
+workflow** (`.github/workflows/safari.yml`):
+
+- with `release` empty, it packages the branch picked in "Use workflow from" and uploads the app
+  as a run artifact, e.g. to try a change to the extension kit, the manifest or the icons;
+- with `release` set to a tag (e.g. `v1.0.0`), it packages that tag and attaches
+  `video-playback-autoresume-vX.Y.Z-safari.zip` to its GitHub Release, replacing an earlier one;
+- `media-probe` also packages the media probe app, as a run artifact.
+
+If GitHub cancels it for lack of a runner, run it again.
 
 After every push to `main` (normally a merged `dev` → `main` release PR),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:
@@ -113,6 +120,8 @@ breaking changes, generated from the Conventional Commits (internal scopes such 
 
 2. Push `dev` and open the release PR from `dev` into `main`. Edit `CHANGELOG.md` in the PR if
    an entry needs rewording.
-3. Merge it. On `main`, CI runs every job, then the `release` job tags `vX.Y.Z` and publishes a
-   GitHub Release with the version's changelog section and the builds: the Brave scriptlet, the
-   Chromium and Firefox extension zips and the Safari app.
+3. Merge it with a merge commit. On `main`, CI runs every job, then the `release` job tags
+   `vX.Y.Z` and publishes a GitHub Release with the version's changelog section and the builds:
+   the Brave scriptlet and the Chromium and Firefox extension zips.
+4. Optionally, attach the Safari app: run the Safari app workflow with `release` set to
+   `vX.Y.Z` (see CI).
