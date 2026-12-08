@@ -59,6 +59,8 @@ test.describe("auto-resume", () => {
     await demo.force("swap");
     await expect(demo.video).toHaveAttribute("data-generation", "2");
     await demo.expectPlaying();
+    // The removed element's own pause isn't the player's.
+    await expect(demo.stat("pauses")).toHaveText("0");
 
     await demo.force("prompt");
 

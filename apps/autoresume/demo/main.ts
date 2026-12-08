@@ -63,6 +63,10 @@ player.on("prompt-confirmed", ({ by }) => {
   log.add(`Prompt confirmed by ${by}`, by === "widget" ? "good" : "info");
 });
 
+player.on("play-refused", ({ source, error }) => {
+  log.add(`Play refused (${source}): ${error}`, "warn");
+});
+
 player.on("video-swapped", ({ generation }) => {
   log.add(`<video> element replaced (#${generation})`);
 });
@@ -239,6 +243,6 @@ systemLight.addEventListener("change", () => applyTheme(savedTheme()));
 // --- Start ---------------------------------------------------------------
 
 syncPlayerState();
-player.play("user").catch((error: unknown) => {
-  log.add(`Autoplay blocked, press Play (${String(error)})`, "warn");
+player.play("user").catch(() => {
+  log.add("Autoplay blocked: press Play", "warn");
 });
