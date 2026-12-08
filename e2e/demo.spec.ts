@@ -103,6 +103,43 @@ test.describe("user pauses are left alone", () => {
   });
 });
 
+test.describe("in a background tab", () => {
+  test.beforeEach(async () => {
+    await demo.emulateBackground();
+  });
+
+  test("confirms the prompt and resumes", async () => {
+    await demo.force("prompt");
+
+    await demo.expectPlaying();
+    await expect(demo.prompt).toHaveCount(0);
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+    await expect(demo.widget.text).toHaveText(/^Last: \d{2}:\d{2}$/);
+  });
+
+  test("leaves a pause without a prompt alone, even once back", async () => {
+    // Like a media key: no prompt, no input the page can see.
+    await demo.force("external");
+    await demo.expectStaysPaused();
+
+    await demo.emulateBackground(false);
+    await demo.expectStaysPaused();
+  });
+
+  test("retries a refused play once the tab is back", async () => {
+    await demo.refusePlayInBackground();
+    await demo.force("prompt");
+
+    await expect(demo.stat("widget-confirms")).toHaveText("1");
+    await demo.expectStaysPaused();
+
+    await demo.emulateBackground(false);
+
+    await demo.expectPlaying();
+    await expect(demo.stat("auto-resumes")).toHaveText("1");
+  });
+});
+
 test.describe("toggle", () => {
   test("turning the widget off stops auto-resume and resets the status", async () => {
     await demo.force("external");

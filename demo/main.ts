@@ -1,5 +1,6 @@
 import { EventLog, type Counter } from "./event-log";
 import { FakePlayer } from "./fake-player";
+import { PageStateEmulator } from "./page-state";
 import { Scheduler } from "./scheduler";
 
 type Scenario = "prompt" | "external" | "user" | "swap" | "play";
@@ -73,6 +74,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-action]
 }
 
 $('[data-testid="log-clear"]').addEventListener("click", () => log.clear());
+
+// --- Background tab ----------------------------------------------------
+
+const pageState = new PageStateEmulator({ onChange: (description) => log.add(description) });
+const emulateBackground = $<HTMLInputElement>('[data-testid="emulate-background"]');
+const refusePlay = $<HTMLInputElement>('[data-testid="refuse-play"]');
+
+emulateBackground.addEventListener("change", () => {
+  pageState.background = emulateBackground.checked;
+});
+refusePlay.addEventListener("change", () => {
+  pageState.refusePlay = refusePlay.checked;
+});
 
 // --- Timers --------------------------------------------------------------
 

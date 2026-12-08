@@ -230,6 +230,13 @@ button.link {
   font-size: 0.85rem;
 }
 
+.page-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
 .timer-form {
   display: flex;
   flex-wrap: wrap;

@@ -3,6 +3,8 @@ export interface FindElementOptions {
   timeout?: number;
   /** Skip matches that aren't rendered, e.g. a closed dialog YouTube keeps in the DOM. */
   visible?: boolean;
+  /** Stop waiting, resolving with `null`, once aborted. */
+  signal?: AbortSignal;
 }
 
 /** Attribute changes that can show or hide an existing element. */
@@ -10,11 +12,12 @@ const VISIBILITY_ATTRIBUTES = ["class", "style", "hidden", "aria-hidden", "open"
 
 /**
  * Resolves with the first element matching `selector`, waiting for DOM changes
- * (not polling) until one appears. Resolves with `null` once `timeout` elapses.
+ * (not polling) until one appears. Resolves with `null` once `timeout` elapses
+ * or `signal` is aborted.
  */
 export function findElement<E extends Element = HTMLElement>(
   selector: string,
-  { timeout, visible = false }: FindElementOptions = {},
+  { timeout, visible = false, signal }: FindElementOptions = {},
 ): Promise<E | null> {
   const match = (): E | null => {
     for (const element of document.querySelectorAll<E>(selector)) {
@@ -24,6 +27,11 @@ export function findElement<E extends Element = HTMLElement>(
   };
 
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(null);
+      return;
+    }
+
     const found = match();
     if (found) {
       resolve(found);
@@ -34,8 +42,10 @@ export function findElement<E extends Element = HTMLElement>(
     const finish = (element: E | null) => {
       observer.disconnect();
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
       resolve(element);
     };
+    const onAbort = () => finish(null);
     const observer = new MutationObserver(() => {
       const element = match();
       if (element) finish(element);
@@ -47,6 +57,7 @@ export function findElement<E extends Element = HTMLElement>(
       attributes: visible,
       attributeFilter: visible ? VISIBILITY_ATTRIBUTES : undefined,
     });
+    signal?.addEventListener("abort", onAbort, { once: true });
     if (timeout !== undefined) timer = setTimeout(() => finish(null), timeout);
   });
 }
@@ -54,6 +65,14 @@ export function findElement<E extends Element = HTMLElement>(
 /** Whether `element` is rendered. Engines without `checkVisibility` treat every element as visible. */
 export function isVisible(element: Element): boolean {
   return typeof element.checkVisibility === "function" ? element.checkVisibility() : true;
+}
+
+/**
+ * Whether the user is looking at the page: its tab is shown (not in the
+ * background, not minimized) and its window has focus.
+ */
+export function isPageActive(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus();
 }
 
 /** Whether the focused element is `target`, or matches it when `target` is a selector. */
