@@ -166,20 +166,33 @@ const menu = $<HTMLElement>("#timer-menu");
 const menuToggle = $<HTMLButtonElement>('[data-testid="timer-menu-toggle"]');
 const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 
-menu.addEventListener("toggle", (event) => {
-  const open = (event as ToggleEvent).newState === "open";
-  menuToggle.setAttribute("aria-expanded", String(open));
-  if (!open) return;
-  // Under the split button, left-aligned with it; above it if there's no room below.
+/** Under the split button, left-aligned with it; above it if there's no room below. */
+const placeMenu = () => {
   const anchor = menuToggle.parentElement!.getBoundingClientRect();
   const below = anchor.bottom + 6 + menu.offsetHeight <= window.innerHeight;
   menu.style.left = `${anchor.left}px`;
   menu.style.top = `${below ? anchor.bottom + 6 : anchor.top - 6 - menu.offsetHeight}px`;
-  menuItems[0]?.focus();
+};
+
+menu.addEventListener("toggle", (event) => {
+  const open = (event as ToggleEvent).newState === "open";
+  menuToggle.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  placeMenu();
+  menuItems[0]?.focus({ preventScroll: true });
 });
 
-// It's placed once, on open: close it rather than leave it behind when the page scrolls.
-window.addEventListener("scroll", () => menu.hidePopover(), { passive: true });
+// The menu is fixed to the viewport: keep it on its button as the page scrolls or resizes.
+// (Closing it on scroll instead closed it right after opening when the click itself scrolled.)
+for (const type of ["scroll", "resize"]) {
+  window.addEventListener(
+    type,
+    () => {
+      if (menu.matches(":popover-open")) placeMenu();
+    },
+    { passive: true },
+  );
+}
 
 menu.addEventListener("keydown", (event) => {
   const index = menuItems.indexOf(document.activeElement as HTMLButtonElement);

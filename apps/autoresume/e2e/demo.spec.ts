@@ -291,6 +291,9 @@ test.describe("timers", () => {
 
   test("the split button's menu fires the selected case now", async ({ page }) => {
     await page.getByTestId("timer-scenario").getByRole("radio", { name: "User" }).check();
+    // From the top, the click has to scroll the page first: the menu must survive that.
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.setViewportSize({ width: 1280, height: 600 });
     const toggle = page.getByTestId("timer-menu-toggle");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
