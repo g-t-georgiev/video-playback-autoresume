@@ -22,6 +22,36 @@ export class RealBrowser {
   readonly #pending = new Map<number, (message: CdpMessage) => void>();
   readonly #eventListeners = new Set<(message: CdpMessage) => void>();
   #nextId = 0;
+  #disconnected = false;
+
+  /** Whether the browser is still there: not closed, crashed or exited. */
+  get connected(): boolean {
+    return !this.#disconnected && this.#process.exitCode === null;
+  }
+
+  /**
+   * Launches a browser and runs `setup` on it. If the browser goes away
+   * meanwhile (a freshly started Chromium occasionally drops its DevTools
+   * connection on CI), it's closed and started again; any other failure is the
+   * test's and is thrown as is.
+   */
+  static async launchWith<T>(
+    options: { extensionDir?: string },
+    setup: (browser: RealBrowser) => Promise<T>,
+    attempts = 3,
+  ): Promise<{ browser: RealBrowser; result: T }> {
+    for (let attempt = 1; ; attempt++) {
+      const browser = await RealBrowser.launch(options);
+      try {
+        return { browser, result: await setup(browser) };
+      } catch (error) {
+        const browserGone = !browser.connected;
+        await browser.close();
+        if (!browserGone || attempt >= attempts) throw error;
+        console.warn(`Browser went away during setup (attempt ${attempt}), relaunching.`, error);
+      }
+    }
+  }
 
   private constructor(process: ChildProcess, profile: string, socket: WebSocket) {
     this.#process = process;
@@ -38,6 +68,7 @@ export class RealBrowser {
     });
     // A command the browser never answers (it closed, or crashed) fails rather than hangs.
     socket.addEventListener("close", () => {
+      this.#disconnected = true;
       for (const resolve of this.#pending.values()) {
         resolve({ error: { message: "The browser closed the DevTools connection." } });
       }
@@ -88,6 +119,10 @@ export class RealBrowser {
     params: Record<string, unknown> = {},
     sessionId?: string,
   ): Promise<T> {
+    // A closed WebSocket drops what it's sent without an error: fail now instead of waiting forever.
+    if (this.#disconnected || this.#socket.readyState !== WebSocket.OPEN) {
+      throw new Error(`${method}: The browser closed the DevTools connection.`);
+    }
     const id = ++this.#nextId;
     const response = new Promise<CdpMessage>((resolve) => this.#pending.set(id, resolve));
     this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
