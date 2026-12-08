@@ -1,0 +1,27 @@
+{
+  "name": "media-probe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Records who plays and pauses YouTube videos: media keys and OS controls, user input, YouTube's code or the console.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "bun run build:userscript && bun run build:extension",
+    "build:userscript": "vp build --mode userscript",
+    "build:extension": "vp build --mode extension",
+    "test": "vp test",
+    "test:e2e": "bun run build && playwright test"
+  },
+  "dependencies": {
+    "@vpa/dom": "workspace:*",
+    "@vpa/media-intent": "workspace:*",
+    "@vpa/youtube": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@vpa/extension-kit": "workspace:*",
+    "happy-dom": "^21.0.4",
+    "vite-plus": "1.9.0"
+  }
+}

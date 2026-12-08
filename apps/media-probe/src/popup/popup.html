@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Media probe</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>Media probe</h1>
+      <span id="total" class="muted"></span>
+    </header>
+
+    <p id="status" class="status" hidden></p>
+
+    <form id="scenario-form">
+      <label for="scenario">Scenario</label>
+      <input id="scenario" name="scenario" placeholder="e.g. media key" autocomplete="off" />
+      <button type="submit">Set</button>
+    </form>
+
+    <section>
+      <h2>Summary</h2>
+      <div id="summary" class="table"></div>
+    </section>
+
+    <section>
+      <h2>Latest play/pause</h2>
+      <div id="recent" class="table"></div>
+    </section>
+
+    <footer>
+      <button type="button" id="refresh">Refresh</button>
+      <button type="button" id="export">Export JSON</button>
+      <button type="button" id="clear" class="danger">Clear</button>
+    </footer>
+  </body>
+</html>

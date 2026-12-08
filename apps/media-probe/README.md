@@ -1,0 +1,100 @@
+# Media Intent Probe
+
+A research tool, not released with the script. It records **who plays and pauses** YouTube videos,
+to check on real YouTube whether a user's pause can be told from one YouTube triggers itself, using
+[`@vpa/media-intent`](../../packages/media-intent/):
+
+- **Media Session**: the page's handlers for the OS media panel, keyboard media keys and headset
+  buttons, wrapped so each action is seen.
+- **Trusted input** (clicks, taps, key presses) and **User Activation**
+  (`navigator.userActivation`). Keys typed into fields aren't recorded.
+- **Call stacks** of every `play()`/`pause()`: YouTube's code, the console or an extension.
+
+Each play/pause gets a verdict, the first that applies: `media-session` → `user-input` → the caller
+(`console`, `extension`, `page-script`, `unknown`) → `native` (no JS call: the browser itself).
+Evidence counts for 1 s. User Activation is recorded next to the verdict, to compare the two.
+
+## Build and install
+
+```sh
+bun run build   # dist/userscript/media-probe.user.js and dist/extension/{chromium,firefox}/
+```
+
+It must run **in the page's JS world, before YouTube's scripts**, or it can't wrap the Media
+Session handlers YouTube registers while loading (media keys would then look `native`).
+
+- **Extension** (Chrome, Edge, Brave, Opera; Firefox 128+): load `dist/extension/chromium`
+  unpacked (`chrome://extensions` › Developer mode › Load unpacked), or in Firefox
+  `about:debugging` › This Firefox › Load Temporary Add-on › `dist/extension/firefox/manifest.json`.
+  Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`. Safari
+  isn't built until its support for that is confirmed.
+- **Userscript** (Tampermonkey, Violentmonkey): create a script from
+  `dist/userscript/media-probe.user.js`. Its header sets `@run-at document-start`, `@grant none`
+  and `@inject-into page`.
+- **Brave scriptlet**: add the userscript as a custom scriptlet (e.g. `user-media-probe.js`) with
+  `youtube.com##+js(user-media-probe.js)`.
+
+Only one probe runs per page if several are installed. Events are kept in the site's
+`localStorage` (up to 5000), so they survive reloads, and go if you clear YouTube's site data.
+
+## Use
+
+**Popup** (extension): click the toolbar icon on a YouTube tab. Set the scenario you're about to
+test, then do it; the summary and the latest play/pause events update on **Refresh**.
+**Export JSON** saves everything, stacks included; **Clear** deletes it.
+
+**Console** (both):
+
+```js
+mediaProbe.mark("media key"); // label what you're about to do; mark() clears it
+mediaProbe.report(); // table of play/pause events with their verdicts
+mediaProbe.summary(); // verdict counts per scenario, and how often activation was active
+mediaProbe.download(); // all events as JSON
+mediaProbe.clear();
+```
+
+## Scenarios to record
+
+Mark each one, repeat it a few times, in the foreground and in the background (another tab,
+minimized window, another window focused), then compare the summary with the expectation.
+
+| Scenario                                                          | Expected verdict                 |
+| ----------------------------------------------------------------- | -------------------------------- |
+| Click the video / the ▶❚❚ button                                  | `user-input`                     |
+| <kbd>Space</kbd> / <kbd>K</kbd> on the player                     | `user-input`                     |
+| Keyboard media key (▶❚❚)                                          | `media-session`                  |
+| OS media panel (Windows flyout, macOS Now Playing)                | `media-session`                  |
+| Headset / Bluetooth button                                        | `media-session`                  |
+| Unplug headphones / disconnect Bluetooth                          | ? (`native` or `page-script`)    |
+| `document.querySelector("video").pause()` in console              | `console`                        |
+| `document.getElementById("movie_player").pauseVideo()` in console | `console`                        |
+| "Continue watching?" prompt                                       | `page-script`, `prompt: true`    |
+| Ads starting/ending, video ending, autoplay next                  | `page-script` / `native`         |
+| Another tab starting audio                                        | ? (`native` on Android/ChromeOS) |
+
+The prompt only shows after a long time without interaction (typically hours with autoplay on), so
+leave a playlist running and check the report later.
+
+## What's verified so far
+
+The e2e tests (`bun run test:e2e`) run both builds in Chromium against a fake watch page served
+under `www.youtube.com`, whose own script registers Media Session handlers like YouTube does:
+
+| Case                                   | Result                                                    |
+| -------------------------------------- | --------------------------------------------------------- |
+| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script |
+| Click on the player                    | `user-input`, call from page script                       |
+| `pause()` from the console (DevTools)  | `console`                                                 |
+| The page pausing on a timer            | `page-script`, no input                                   |
+| Popup                                  | Shows the recordings, sets the scenario                   |
+
+Media keys and OS controls can't be automated: that's what this tool is for, on real YouTube.
+Earlier checks also showed that `userActivation.isActive` stays true for ~5 s after any input in
+Chromium and WebKit, so on its own it can't tell a YouTube pause shortly after a click from the
+user's.
+
+## Limits
+
+- Console detection is per engine: Chromium `<anonymous>`, Firefox `debugger eval code`; Safari's
+  is unverified. Async hops (timers, promises) cut stacks.
+- The output isn't minified: the call tracer recognizes its own stack frames by their names.
