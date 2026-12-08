@@ -170,7 +170,7 @@ export class MediaIntentTracker {
     return original;
   }
 
-  #site(): CallSite | null {
+  #mediaIntentSite(): CallSite | null {
     return this.#calls === "trace" ? classifyStack(mediaIntentCaptureStack()) : null;
   }
 
@@ -185,7 +185,7 @@ export class MediaIntentTracker {
     ) => void;
 
     const mediaIntentOnRegister = (action: MediaSessionAction, registered: boolean) =>
-      this.#emit({ kind: "handler", action, registered, site: this.#site() });
+      this.#emit({ kind: "handler", action, registered, site: this.#mediaIntentSite() });
     const mediaIntentOnAction = (action: MediaSessionAction) => {
       if (!this.installed) return;
       this.#lastAction = { action, t: performance.now() };
@@ -217,7 +217,7 @@ export class MediaIntentTracker {
     const proto = HTMLMediaElement.prototype;
 
     const mediaIntentOnCall = (media: HTMLMediaElement, method: MediaMethod) => {
-      const site = this.#site();
+      const site = this.#mediaIntentSite();
       this.#lastCalls.set(media, {
         method,
         t: performance.now(),
