@@ -78,7 +78,7 @@ export class AutoResumer {
 
     this.#running = true;
     this.#userPaused = false;
-    this.#video = [...document.querySelectorAll("video")].find(isPlayerVideo) ?? null;
+    this.#video = findPlayerVideo();
 
     document.addEventListener("pause", this.#onPause, CAPTURE);
     document.addEventListener("play", this.#onPlay, CAPTURE);
@@ -235,6 +235,11 @@ export class AutoResumer {
   }
 
   #resume = async (): Promise<void> => {
+    // The page may have replaced the element since the pause (YouTube does on
+    // navigation). Playing the removed one would run it out of sight, with the
+    // player left paused: resume the one that took its place instead.
+    if (this.#video && !this.#video.isConnected) this.#video = findPlayerVideo();
+
     const video = this.#video;
 
     if (!this.#running || !video?.paused || video.ended || this.#userPaused) return;
@@ -345,4 +350,8 @@ export class AutoResumer {
       for (const type of USER_ACTION_EVENTS) window.removeEventListener(type, onInput, CAPTURE);
     }
   }
+}
+
+function findPlayerVideo(): HTMLVideoElement | null {
+  return [...document.querySelectorAll("video")].find(isPlayerVideo) ?? null;
 }
