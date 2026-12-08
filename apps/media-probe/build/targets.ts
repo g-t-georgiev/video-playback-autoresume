@@ -16,10 +16,10 @@ const YOUTUBE = ["*://www.youtube.com/*", "*://m.youtube.com/*"];
 export const PROBE_FILE = "probe.js";
 
 /**
- * Chromium and Firefox run `"world": "MAIN"` content scripts (Chromium 111+,
- * Firefox 128+). Safari isn't built until that's confirmed there.
+ * Every target runs `"world": "MAIN"` content scripts, which the probe needs:
+ * Chromium 111+, Firefox 128+ and Safari 18+ (per MDN's compatibility data).
  */
-export const targets: readonly ExtensionTarget[] = ["chromium", "firefox"];
+export const targets: readonly ExtensionTarget[] = ["chromium", "firefox", "safari"];
 
 export const extensionSpec: ExtensionSpec = {
   name: "Media Intent Probe",
@@ -33,6 +33,8 @@ export const extensionSpec: ExtensionSpec = {
     { matches: YOUTUBE, js: [PROBE_FILE], run_at: "document_start", world: "MAIN" },
   ],
   gecko: { id: "media-intent-probe@g-t-georgiev.github.io" },
+  // Manifest `content_scripts.world` arrived in Safari 18.
+  safari: { minVersion: "18.0" },
   extra: {
     host_permissions: YOUTUBE,
     action: { default_popup: "popup.html", default_title: "Media probe" },

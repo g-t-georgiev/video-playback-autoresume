@@ -9,6 +9,7 @@
     "build": "bun run build:userscript && bun run build:extension",
     "build:userscript": "vp build --mode userscript",
     "build:extension": "vp build --mode extension",
+    "package:safari": "bash ../../packages/extension-kit/scripts/package-safari.sh \"Media Intent Probe\" io.github.g-t-georgiev.media-intent-probe",
     "test": "vp test",
     "test:e2e": "bun run build && playwright test"
   },

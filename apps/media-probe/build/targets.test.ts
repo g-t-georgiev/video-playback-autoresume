@@ -18,6 +18,13 @@ describe("probe extension", () => {
     });
   });
 
+  it("requires Safari 18, the first with MAIN-world content scripts", () => {
+    expect(targets).toContain("safari");
+    expect(probeManifest("safari").browser_specific_settings).toEqual({
+      safari: { strict_min_version: "18.0" },
+    });
+  });
+
   it("points at existing icon masters", () => {
     expect(existsSync(iconMasters.small) && existsSync(iconMasters.large)).toBe(true);
   });

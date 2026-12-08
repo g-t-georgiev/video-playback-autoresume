@@ -56,7 +56,7 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 | `changes` | Ubuntu | Decides whether the `safari` job needs to run                                   |
 | `checks`  | Ubuntu | `check`, unit tests, builds; uploads the app's `dist/` as an artifact           |
 | `e2e`     | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached) |
-| `safari`  | macOS  | Packages the Safari app and uploads it as an artifact                           |
+| `safari`  | macOS  | Packages the Safari apps (script and media probe) and uploads them as artifacts |
 
 macOS runners queue longer and cost more, so `safari` only runs for pushes to `main`, PRs into
 `main` (releases), manual runs, and other PRs and pushes that touch what it packages:

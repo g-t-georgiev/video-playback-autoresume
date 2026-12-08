@@ -1,7 +1,8 @@
 import type { Snapshot } from "../probe";
+import { injectionResult } from "./injection";
 import { renderTable } from "./table";
 
-/** The few extension APIs the popup needs (`browser` in Firefox, `chrome` in Chromium). */
+/** The few extension APIs the popup needs (`browser` in Firefox and Safari, `chrome` in Chromium). */
 interface ExtensionApi {
   tabs: {
     query(query: { active: true; currentWindow: true }): Promise<{ id?: number; url?: string }[]>;
@@ -12,7 +13,7 @@ interface ExtensionApi {
       world: "MAIN";
       func: (...args: A) => R;
       args?: A;
-    }): Promise<{ result?: R }[]>;
+    }): Promise<unknown[]>;
   };
 }
 
@@ -44,7 +45,7 @@ async function inPage<A extends unknown[], R>(
     func,
     args,
   });
-  return injection?.result;
+  return injectionResult<R>(injection);
 }
 
 async function refresh(): Promise<void> {
