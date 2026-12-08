@@ -75,7 +75,8 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
 
 - **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
   a user pause, swap the `<video>` element (like YouTube navigation), or play.
-- **Timers**: run any case after N seconds, once or repeating, with a live countdown.
+- **Timer**: run any case after N seconds, once or repeating, with a live countdown. The Start
+  button's menu fires the case right away or starts a repeating timer.
 - **Background tab**: emulate a hidden, unfocused tab (optionally refusing `play()`, like a strict
   autoplay policy) for the scriptlet. Or start a timer and really switch tabs, minimize the window
   or focus another one; the log records visibility and focus changes. The extension runs in an
@@ -84,6 +85,8 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
   widget should leave these alone.
 - **State and event log**: counters for pauses, prompts, auto-resumes and widget confirmations,
   plus a timestamped log of every play/pause and who caused it.
+- **Theme**: System, Light or Dark from the header, remembered across reloads. The controls are
+  native radios, checkboxes (`role="switch"`), a number input and a popover, only restyled.
 
 ### Tests
 

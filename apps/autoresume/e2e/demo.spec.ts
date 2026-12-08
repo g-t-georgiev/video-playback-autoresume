@@ -264,7 +264,7 @@ test.describe("timers", () => {
   });
 
   test("a repeating timer keeps triggering until stopped", async ({ page }) => {
-    await page.getByTestId("timer-scenario").selectOption("external");
+    await page.getByTestId("timer-scenario").getByRole("radio", { name: "External" }).check();
     await page.getByTestId("timer-delay").fill("1");
     await page.getByTestId("timer-repeat").check();
     await page.getByTestId("timer-toggle").click();
@@ -277,6 +277,50 @@ test.describe("timers", () => {
     await page.getByTestId("timer-toggle").click();
     await expect(page.getByTestId("timer-countdown")).toHaveText("idle");
   });
+
+  test("the stepper changes the delay within its limits", async ({ page }) => {
+    const delay = page.getByTestId("timer-delay");
+    await page.getByRole("button", { name: "One second more" }).click();
+    await expect(delay).toHaveValue("6");
+    await delay.fill("1");
+    await page.getByRole("button", { name: "One second less" }).click();
+    await expect(delay).toHaveValue("1");
+  });
+
+  test("the split button's menu fires the selected case now", async ({ page }) => {
+    await page.getByTestId("timer-scenario").getByRole("radio", { name: "User" }).check();
+    const toggle = page.getByTestId("timer-menu-toggle");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await page.getByRole("menuitem", { name: "Fire the case now" }).click();
+    await expect(page.getByRole("menu")).toBeHidden();
+    await demo.expectStaysPaused();
+    await expect(page.getByTestId("timer-countdown")).toHaveText("idle");
+  });
+
+  test("the split button's menu starts a repeating timer", async ({ page }) => {
+    await page.getByTestId("timer-menu-toggle").click();
+    await page.getByRole("menuitem", { name: "Start, repeating" }).click();
+
+    await expect(page.getByTestId("timer-repeat")).toBeChecked();
+    await expect(page.getByTestId("timer-caption")).toHaveText("Next: prompt, repeating");
+    await page.getByTestId("timer-toggle").click();
+    await expect(page.getByTestId("timer-caption")).toHaveText("Not running");
+  });
+});
+
+test("the theme switch applies and remembers the theme", async ({ page }) => {
+  const theme = page.getByTestId("theme");
+  await theme.getByRole("radio", { name: "Light" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(theme.getByRole("radio", { name: "Light" })).toBeChecked();
+
+  await theme.getByRole("radio", { name: "Dark" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
 /** Equal to within layout rounding (Chromium snaps to 1/64 px). */

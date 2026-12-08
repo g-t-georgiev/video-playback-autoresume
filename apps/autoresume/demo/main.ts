@@ -99,25 +99,23 @@ refusePlay.addEventListener("change", () => {
 
 const timerForm = $<HTMLFormElement>("#timer-form");
 const timerToggle = $<HTMLButtonElement>('[data-testid="timer-toggle"]');
+const timerCaption = $<HTMLElement>('[data-testid="timer-caption"]');
 const countdown = $<HTMLOutputElement>('[data-testid="timer-countdown"]');
+const progress = $<HTMLElement>(".progress");
+const delayInput = $<HTMLInputElement>('[data-testid="timer-delay"]');
+const repeatInput = $<HTMLInputElement>('[data-testid="timer-repeat"]');
 const scheduler = new Scheduler();
 
 const setText = (element: HTMLElement, text: string) => {
   if (element.textContent !== text) element.textContent = text;
 };
 
-timerForm.addEventListener("submit", (event) => {
-  event.preventDefault();
+const selectedScenario = () => new FormData(timerForm).get("scenario") as Scenario;
 
-  if (scheduler.active) {
-    scheduler.stop();
-    return;
-  }
-
-  const data = new FormData(timerForm);
-  const scenario = data.get("scenario") as Scenario;
-  const delayMs = Math.max(1, Number(data.get("delay")) || 1) * 1000;
-  const repeat = data.get("repeat") === "on";
+const startTimer = () => {
+  const scenario = selectedScenario();
+  const delayMs = Math.max(1, Number(delayInput.value) || 1) * 1000;
+  const repeat = repeatInput.checked;
 
   log.add(`Timer started: ${scenario} in ${delayMs / 1000}s${repeat ? ", repeating" : ""}`);
   scheduler.start({
@@ -128,13 +126,115 @@ timerForm.addEventListener("submit", (event) => {
       scenarios[scenario]();
     },
     onTick: (remaining) => {
+      const running = remaining !== null;
+      timerForm.toggleAttribute("data-running", running);
       // Only touch the DOM on change: rewriting the button label every tick can
       // swallow clicks in some engines.
-      setText(timerToggle, remaining === null ? "Start" : "Stop");
-      setText(countdown, remaining === null ? "idle" : `${(remaining / 1000).toFixed(1)}s`);
+      setText(timerToggle, running ? "Stop" : "Start");
+      setText(
+        timerCaption,
+        running ? `Next: ${scenario}${repeat ? ", repeating" : ""}` : "Not running",
+      );
+      setText(countdown, running ? `${(remaining / 1000).toFixed(1)}s` : "idle");
+      progress.style.setProperty("--progress", running ? String(1 - remaining / delayMs) : "0");
     },
   });
+};
+
+timerForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (scheduler.active) scheduler.stop();
+  else startTimer();
 });
+
+// The stepper's buttons step the native number input, which keeps its own keys and limits.
+for (const button of timerForm.querySelectorAll<HTMLButtonElement>("[data-step]")) {
+  button.addEventListener("click", () => {
+    if (button.dataset.step === "1") delayInput.stepUp();
+    else delayInput.stepDown();
+    delayInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+// --- Split button menu (a native popover) ------------------------------------
+
+const menu = $<HTMLElement>("#timer-menu");
+const menuToggle = $<HTMLButtonElement>('[data-testid="timer-menu-toggle"]');
+const menuItems = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+
+menu.addEventListener("toggle", (event) => {
+  const open = (event as ToggleEvent).newState === "open";
+  menuToggle.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  // Under the split button, left-aligned with it; above it if there's no room below.
+  const anchor = menuToggle.parentElement!.getBoundingClientRect();
+  const below = anchor.bottom + 6 + menu.offsetHeight <= window.innerHeight;
+  menu.style.left = `${anchor.left}px`;
+  menu.style.top = `${below ? anchor.bottom + 6 : anchor.top - 6 - menu.offsetHeight}px`;
+  menuItems[0]?.focus();
+});
+
+// It's placed once, on open: close it rather than leave it behind when the page scrolls.
+window.addEventListener("scroll", () => menu.hidePopover(), { passive: true });
+
+menu.addEventListener("keydown", (event) => {
+  const index = menuItems.indexOf(document.activeElement as HTMLButtonElement);
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (step === undefined) return;
+  event.preventDefault();
+  menuItems[(index + step + menuItems.length) % menuItems.length]?.focus();
+});
+
+const menuActions: Record<string, () => void> = {
+  "fire-now": () => scenarios[selectedScenario()](),
+  "start-repeating": () => {
+    repeatInput.checked = true;
+    startTimer();
+  },
+};
+
+for (const item of menuItems) {
+  item.addEventListener("click", () => {
+    menu.hidePopover();
+    menuToggle.focus();
+    menuActions[item.dataset.timerAction!]?.();
+  });
+}
+
+// --- Theme -----------------------------------------------------------------
+
+type Theme = "system" | "light" | "dark";
+const THEME_KEY = "vpa-demo:theme";
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+
+const savedTheme = (): Theme => {
+  try {
+    const theme = localStorage.getItem(THEME_KEY);
+    return theme === "light" || theme === "dark" ? theme : "system";
+  } catch {
+    return "system";
+  }
+};
+
+const applyTheme = (theme: Theme) => {
+  const resolved = theme === "system" ? (systemLight.matches ? "light" : "dark") : theme;
+  document.documentElement.dataset.theme = resolved;
+};
+
+for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="theme"]')) {
+  radio.checked = radio.value === savedTheme();
+  radio.addEventListener("change", () => {
+    const theme = radio.value as Theme;
+    try {
+      if (theme === "system") localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Storage may be off (private mode): the choice lasts until reload.
+    }
+    applyTheme(theme);
+  });
+}
+systemLight.addEventListener("change", () => applyTheme(savedTheme()));
 
 // --- Start ---------------------------------------------------------------
 

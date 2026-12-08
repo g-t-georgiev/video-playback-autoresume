@@ -6,92 +6,306 @@
     <title>Video Playback Autoresume – Demo</title>
     <link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg" />
     <link rel="stylesheet" href="./styles.css" />
+    <script>
+      // Sets the theme before the first paint, so the page never flashes the other one.
+      // main.ts keeps it in step with the header's switch and, on System, the OS.
+      let theme = "system";
+      try {
+        theme = localStorage.getItem("vpa-demo:theme") ?? theme;
+      } catch {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      document.documentElement.dataset.theme = theme;
+    </script>
 
     <!-- The widget, loaded exactly like the Brave scriptlet: a classic IIFE script. -->
     <script src="/user-video-autoresume.js"></script>
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
+    <!-- Icons, referenced with <use href="#icon-…">. -->
+    <svg class="icon-sprite" aria-hidden="true">
+      <symbol id="icon-chat" viewBox="0 0 24 24">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <rect x="6" y="4" width="4" height="16" rx="1" />
+        <rect x="14" y="4" width="4" height="16" rx="1" />
+      </symbol>
+      <symbol id="icon-hand" viewBox="0 0 24 24">
+        <path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8" />
+        <path
+          d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"
+        />
+      </symbol>
+      <symbol id="icon-swap" viewBox="0 0 24 24">
+        <path d="M17 3l4 4-4 4M21 7H9M7 21l-4-4 4-4M3 17h12" />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24">
+        <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />
+      </symbol>
+      <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+      <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+      </symbol>
+      <symbol id="icon-monitor" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M8 21h8M12 17v4" />
+      </symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+        />
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      </symbol>
+      <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9z" /></symbol>
+      <symbol id="icon-repeat" viewBox="0 0 24 24">
+        <path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />
+      </symbol>
+    </svg>
+
     <header class="page-header">
-      <h1>Video Playback Autoresume</h1>
-      <p>
-        A fake player with the widget loaded as an IIFE. Trigger pauses below and watch the widget
-        (bottom-right) resume playback and confirm the prompt, or leave user pauses alone.
-      </p>
+      <div class="brand">
+        <img src="/assets/brand/icon.svg" alt="" width="40" height="40" />
+        <div>
+          <h1>Video Playback Autoresume</h1>
+          <p>
+            A fake player with the widget loaded as an IIFE. Trigger pauses and watch the widget
+            (bottom right) resume playback and confirm the prompt, or leave your own pauses alone.
+          </p>
+        </div>
+      </div>
+
+      <fieldset class="segmented segmented-icons" data-testid="theme">
+        <legend class="visually-hidden">Theme</legend>
+        <label title="System theme">
+          <input type="radio" name="theme" value="system" checked />
+          <svg class="icon" aria-hidden="true"><use href="#icon-monitor" /></svg>
+          <span class="visually-hidden">System</span>
+        </label>
+        <label title="Light theme">
+          <input type="radio" name="theme" value="light" />
+          <svg class="icon" aria-hidden="true"><use href="#icon-sun" /></svg>
+          <span class="visually-hidden">Light</span>
+        </label>
+        <label title="Dark theme">
+          <input type="radio" name="theme" value="dark" />
+          <svg class="icon" aria-hidden="true"><use href="#icon-moon" /></svg>
+          <span class="visually-hidden">Dark</span>
+        </label>
+      </fieldset>
     </header>
 
     <main class="layout">
       <section class="player-column" aria-label="Player">
         <div id="player-host"></div>
+
+        <div class="player-status">
+          <dl class="stats">
+            <div class="stat stat-player">
+              <dt>Player</dt>
+              <dd data-testid="player-state">—</dd>
+            </div>
+            <div class="stat">
+              <dt>Pauses</dt>
+              <dd data-counter="pauses" data-testid="stat-pauses">0</dd>
+            </div>
+            <div class="stat">
+              <dt>Prompts</dt>
+              <dd data-counter="prompts" data-testid="stat-prompts">0</dd>
+            </div>
+            <div class="stat">
+              <dt>Auto-resumes</dt>
+              <dd data-counter="autoResumes" data-testid="stat-auto-resumes">0</dd>
+            </div>
+            <div class="stat">
+              <dt>Widget confirms</dt>
+              <dd data-counter="widgetConfirms" data-testid="stat-widget-confirms">0</dd>
+            </div>
+          </dl>
+        </div>
+
         <p class="hint">
-          Pause as a user by clicking the video, the ▶/❚❚ button, or pressing
-          <kbd>Space</kbd> while the player is focused. The widget should <strong>not</strong>
-          resume those.
+          Pause as a user by clicking the video, the ▶/❚❚ button, or pressing <kbd>Space</kbd> while
+          the player is focused. The widget should <strong>not</strong> resume those.
         </p>
       </section>
 
       <aside class="panel-column">
-        <section class="panel" aria-labelledby="force-title">
+        <section class="card" aria-labelledby="force-title">
           <h2 id="force-title">Force a case</h2>
-          <div class="button-grid">
-            <button type="button" data-action="prompt" data-testid="force-prompt">
-              “Continue watching?” prompt
+          <div class="action-grid">
+            <button
+              type="button"
+              class="action"
+              data-tone="accent"
+              data-action="prompt"
+              data-testid="force-prompt"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#icon-chat" /></svg>
+              <span class="action-label">Prompt</span>
+              <span class="action-note">“Continue watching?”</span>
             </button>
-            <button type="button" data-action="external" data-testid="force-external">
-              External pause (no prompt)
+            <button
+              type="button"
+              class="action"
+              data-tone="warn"
+              data-action="external"
+              data-testid="force-external"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#icon-pause" /></svg>
+              <span class="action-label">External pause</span>
+              <span class="action-note">No prompt</span>
             </button>
-            <button type="button" data-action="user" data-testid="force-user">User pause</button>
-            <button type="button" data-action="swap" data-testid="force-swap">
-              Swap &lt;video&gt; (navigation)
+            <button
+              type="button"
+              class="action"
+              data-tone="neutral"
+              data-action="user"
+              data-testid="force-user"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#icon-hand" /></svg>
+              <span class="action-label">User pause</span>
+              <span class="action-note">Stays paused</span>
             </button>
-            <button type="button" data-action="play" data-testid="force-play">Play</button>
+            <button
+              type="button"
+              class="action"
+              data-tone="neutral"
+              data-action="swap"
+              data-testid="force-swap"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#icon-swap" /></svg>
+              <span class="action-label">Swap &lt;video&gt;</span>
+              <span class="action-note">Like a navigation</span>
+            </button>
           </div>
+          <button
+            type="button"
+            class="button button-primary button-block"
+            data-action="play"
+            data-testid="force-play"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#icon-play" /></svg>
+            Play
+          </button>
         </section>
 
-        <section class="panel" aria-labelledby="timer-title">
-          <h2 id="timer-title">Timers</h2>
+        <section class="card" aria-labelledby="timer-title">
+          <h2 id="timer-title">Timer</h2>
           <form id="timer-form" class="timer-form" data-testid="timer-form">
-            <label>
-              Case
-              <select name="scenario" data-testid="timer-scenario">
-                <option value="prompt">Prompt</option>
-                <option value="external">External pause</option>
-                <option value="user">User pause</option>
-                <option value="swap">Swap &lt;video&gt;</option>
-              </select>
-            </label>
-            <label>
-              Every
-              <input
-                name="delay"
-                type="number"
-                min="1"
-                max="3600"
-                step="1"
-                value="5"
-                data-testid="timer-delay"
-              />
-              s
-            </label>
-            <label class="inline">
-              <input name="repeat" type="checkbox" data-testid="timer-repeat" />
-              Repeat
-            </label>
-            <button type="submit" data-testid="timer-toggle">Start</button>
-            <output data-testid="timer-countdown" class="countdown">idle</output>
+            <fieldset class="field">
+              <legend class="field-label">Case</legend>
+              <div class="segmented segmented-block" data-testid="timer-scenario">
+                <label><input type="radio" name="scenario" value="prompt" checked />Prompt</label>
+                <label><input type="radio" name="scenario" value="external" />External</label>
+                <label><input type="radio" name="scenario" value="user" />User</label>
+                <label><input type="radio" name="scenario" value="swap" />Swap</label>
+              </div>
+            </fieldset>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="timer-delay">Every</label>
+                <div class="stepper">
+                  <button type="button" data-step="-1" aria-label="One second less" tabindex="-1">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-minus" /></svg>
+                  </button>
+                  <input
+                    id="timer-delay"
+                    name="delay"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    max="3600"
+                    step="1"
+                    value="5"
+                    data-testid="timer-delay"
+                  />
+                  <span class="stepper-unit" aria-hidden="true">s</span>
+                  <button type="button" data-step="1" aria-label="One second more" tabindex="-1">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-plus" /></svg>
+                  </button>
+                </div>
+              </div>
+
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  class="switch-input"
+                  name="repeat"
+                  data-testid="timer-repeat"
+                />
+                Repeat
+              </label>
+            </div>
+
+            <div class="timer-run">
+              <div class="split-button">
+                <button type="submit" class="button button-primary" data-testid="timer-toggle">
+                  Start
+                </button>
+                <button
+                  type="button"
+                  class="button button-primary split-toggle"
+                  popovertarget="timer-menu"
+                  aria-haspopup="menu"
+                  aria-label="More timer actions"
+                  data-testid="timer-menu-toggle"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#icon-chevron" /></svg>
+                </button>
+              </div>
+              <div id="timer-menu" class="menu" popover role="menu" aria-label="Timer actions">
+                <button type="button" role="menuitem" data-timer-action="fire-now">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-bolt" /></svg>
+                  Fire the case now
+                </button>
+                <button type="button" role="menuitem" data-timer-action="start-repeating">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-repeat" /></svg>
+                  Start, repeating
+                </button>
+              </div>
+
+              <div class="countdown">
+                <div class="countdown-text">
+                  <span data-testid="timer-caption">Not running</span>
+                  <output data-testid="timer-countdown">idle</output>
+                </div>
+                <div class="progress" aria-hidden="true"><span></span></div>
+              </div>
+            </div>
           </form>
         </section>
 
-        <section class="panel" aria-labelledby="page-title">
+        <section class="card" aria-labelledby="page-title">
           <h2 id="page-title">Background tab</h2>
-          <div class="page-state">
-            <label class="inline">
-              <input type="checkbox" data-testid="emulate-background" />
-              Emulate a background tab (hidden, unfocused)
+          <div class="switch-list">
+            <label class="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                class="switch-input"
+                data-testid="emulate-background"
+              />
+              <span>
+                <span>Emulate a background tab</span>
+                <small>Hidden and unfocused, for the scriptlet</small>
+              </span>
             </label>
-            <label class="inline">
-              <input type="checkbox" data-testid="refuse-play" />
-              Refuse <code>play()</code> while in the background
+            <label class="switch">
+              <input type="checkbox" role="switch" class="switch-input" data-testid="refuse-play" />
+              <span>
+                <span>Refuse <code>play()</code> in the background</span>
+                <small>Like a strict autoplay policy</small>
+              </span>
             </label>
           </div>
           <p class="hint">
@@ -101,36 +315,13 @@
           </p>
         </section>
 
-        <section class="panel" aria-labelledby="state-title">
-          <h2 id="state-title">State</h2>
-          <dl class="stats">
-            <div>
-              <dt>Player</dt>
-              <dd data-testid="player-state">—</dd>
-            </div>
-            <div>
-              <dt>Pauses</dt>
-              <dd data-counter="pauses" data-testid="stat-pauses">0</dd>
-            </div>
-            <div>
-              <dt>Prompts</dt>
-              <dd data-counter="prompts" data-testid="stat-prompts">0</dd>
-            </div>
-            <div>
-              <dt>Auto-resumes</dt>
-              <dd data-counter="autoResumes" data-testid="stat-auto-resumes">0</dd>
-            </div>
-            <div>
-              <dt>Widget confirms</dt>
-              <dd data-counter="widgetConfirms" data-testid="stat-widget-confirms">0</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="panel log-panel" aria-labelledby="log-title">
-          <div class="panel-heading">
+        <section class="card log-card" aria-labelledby="log-title">
+          <div class="card-heading">
             <h2 id="log-title">Event log</h2>
-            <button type="button" class="link" data-testid="log-clear">Clear</button>
+            <button type="button" class="button button-ghost button-small" data-testid="log-clear">
+              <svg class="icon" aria-hidden="true"><use href="#icon-trash" /></svg>
+              Clear
+            </button>
           </div>
           <ol class="log" data-testid="log"></ol>
         </section>
