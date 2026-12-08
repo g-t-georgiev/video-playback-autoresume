@@ -30,10 +30,10 @@ export class RealBrowser {
   }
 
   /**
-   * Launches a browser and runs `setup` on it. If the browser goes away
-   * meanwhile (a freshly started Chromium occasionally drops its DevTools
-   * connection on CI), it's closed and started again; any other failure is the
-   * test's and is thrown as is.
+   * Launches a browser and runs `setup` on it. If the browser goes away or stops
+   * answering meanwhile (a freshly started Chromium on CI occasionally drops its
+   * DevTools connection, or never commits its first navigation), it's closed and
+   * started again; any other failure is the test's and is thrown as is.
    */
   static async launchWith<T>(
     options: { extensionDir?: string },
@@ -45,10 +45,10 @@ export class RealBrowser {
       try {
         return { browser, result: await setup(browser) };
       } catch (error) {
-        const browserGone = !browser.connected;
+        const browserBroken = !browser.connected || error instanceof CommandTimeout;
         await browser.close();
-        if (!browserGone || attempt >= attempts) throw error;
-        console.warn(`Browser went away during setup (attempt ${attempt}), relaunching.`, error);
+        if (!browserBroken || attempt >= attempts) throw error;
+        console.warn(`Browser broke during setup (attempt ${attempt}), relaunching.`, error);
       }
     }
   }
@@ -118,6 +118,7 @@ export class RealBrowser {
     method: string,
     params: Record<string, unknown> = {},
     sessionId?: string,
+    timeoutMs = COMMAND_TIMEOUT_MS,
   ): Promise<T> {
     // A closed WebSocket drops what it's sent without an error: fail now instead of waiting forever.
     if (this.#disconnected || this.#socket.readyState !== WebSocket.OPEN) {
@@ -129,14 +130,15 @@ export class RealBrowser {
     // No command takes long; one that doesn't come back fails, naming itself, instead of
     // running the test into its own timeout with nothing to go by.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<CdpMessage>((resolve) => {
+    const timeout = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => {
         this.#pending.delete(id);
-        resolve({ error: { message: `no answer in ${COMMAND_TIMEOUT_MS / 1000} s` } });
-      }, COMMAND_TIMEOUT_MS);
+        resolve(undefined);
+      }, timeoutMs);
     });
     const message = await Promise.race([response, timeout]);
     clearTimeout(timer);
+    if (!message) throw new CommandTimeout(method, timeoutMs);
     if (message.error) throw new Error(`${method}: ${message.error.message}`);
     return message.result as T;
   }
@@ -209,8 +211,12 @@ export class RealPage {
     return page;
   }
 
-  send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}) {
-    return this.browser.send<T>(method, params, this.sessionId);
+  send<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs?: number,
+  ) {
+    return this.browser.send<T>(method, params, this.sessionId, timeoutMs);
   }
 
   /**
@@ -250,12 +256,18 @@ export class RealPage {
 
   /**
    * Navigates and waits for the page to load. A browser that just started
-   * sometimes drops its first navigation (the tab stays on `about:blank`), so
-   * it's sent again then.
+   * sometimes drops its first navigation (the tab stays on `about:blank`) or
+   * never answers it, so it's stopped and sent again then.
    */
   async goto(url: string, attempts = 3): Promise<void> {
     for (let attempt = 1; ; attempt++) {
-      await this.send("Page.navigate", { url });
+      try {
+        await this.send("Page.navigate", { url }, NAVIGATE_TIMEOUT_MS);
+      } catch (error) {
+        if (!(error instanceof CommandTimeout) || attempt >= attempts) throw error;
+        await this.send("Page.stopLoading", {}, 2_000).catch(() => {});
+        continue;
+      }
       try {
         await this.waitFor(
           (url) => document.readyState === "complete" && location.href === url,
@@ -354,6 +366,16 @@ export class RealPage {
 }
 
 const COMMAND_TIMEOUT_MS = 15_000;
+/** A navigation answers once it commits: within a second or two when it works at all. */
+const NAVIGATE_TIMEOUT_MS = 6_000;
+
+/** A DevTools command the browser didn't answer: the browser is stuck, not the page wrong. */
+export class CommandTimeout extends Error {
+  constructor(method: string, timeoutMs: number) {
+    super(`${method}: no answer in ${timeoutMs / 1000} s`);
+    this.name = "CommandTimeout";
+  }
+}
 
 export interface RoutedRequest {
   url: URL;

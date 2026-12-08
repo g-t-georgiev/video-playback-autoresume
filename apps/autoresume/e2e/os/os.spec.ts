@@ -221,7 +221,7 @@ for (const variant of ["scriptlet", "extension"] as const) {
     );
 
     test.beforeEach(async () => {
-      // Relaunched if the browser dies while starting up; a setup that fails otherwise fails the test.
+      // Relaunched if the browser dies or hangs while starting up; a setup that fails otherwise fails the test.
       ({ browser, result: page } = await RealBrowser.launchWith(
         variant === "extension" ? { extensionDir: EXTENSION_DIR } : {},
         (browser) => openDemo(browser, variant),
