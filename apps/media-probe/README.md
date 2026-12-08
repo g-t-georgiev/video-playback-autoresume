@@ -17,7 +17,8 @@ Evidence counts for 1 s. User Activation is recorded next to the verdict, to com
 ## Build and install
 
 ```sh
-bun run build   # dist/userscript/media-probe.user.js and dist/extension/{chromium,firefox}/
+bun run build           # dist/userscript/media-probe.user.js, dist/extension/{chromium,firefox,safari}/
+bun run package:safari  # macOS with Xcode: dist/safari/Media Intent Probe.app
 ```
 
 It must run **in the page's JS world, before YouTube's scripts**, or it can't wrap the Media
@@ -26,8 +27,13 @@ Session handlers YouTube registers while loading (media keys would then look `na
 - **Extension** (Chrome, Edge, Brave, Opera; Firefox 128+): load `dist/extension/chromium`
   unpacked (`chrome://extensions` › Developer mode › Load unpacked), or in Firefox
   `about:debugging` › This Firefox › Load Temporary Add-on › `dist/extension/firefox/manifest.json`.
-  Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`. Safari
-  isn't built until its support for that is confirmed.
+  Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`.
+- **Safari 18+** (macOS): run `bun run package:safari` on a Mac, or take the `media-probe-safari`
+  artifact from CI. Open the app once, enable Safari › Settings › Developer › "Allow unsigned
+  extensions", turn the probe on in Settings › Extensions, and allow it on `youtube.com` (Safari
+  asks per site). Safari 18 is the first with `"world": "MAIN"` content scripts. Older versions
+  could only inject a `<script>` tag, which runs after YouTube's first scripts and needs YouTube's
+  CSP to allow it.
 - **Userscript** (Tampermonkey, Violentmonkey): create a script from
   `dist/userscript/media-probe.user.js`. Its header sets `@run-at document-start`, `@grant none`
   and `@inject-into page`.
@@ -77,8 +83,9 @@ leave a playlist running and check the report later.
 
 ## What's verified so far
 
-The e2e tests (`bun run test:e2e`) run both builds in Chromium against a fake watch page served
-under `www.youtube.com`, whose own script registers Media Session handlers like YouTube does:
+The e2e tests (`bun run test:e2e`) run the extension in Chromium, and the userscript in Chromium
+and in WebKit (Safari's engine). They use a fake watch page served under `www.youtube.com`, whose
+own script registers Media Session handlers like YouTube does:
 
 | Case                                   | Result                                                    |
 | -------------------------------------- | --------------------------------------------------------- |
@@ -86,9 +93,20 @@ under `www.youtube.com`, whose own script registers Media Session handlers like 
 | Click on the player                    | `user-input`, call from page script                       |
 | `pause()` from the console (DevTools)  | `console`                                                 |
 | The page pausing on a timer            | `page-script`, no input                                   |
+| The page's `pause` handler run         | `media-session`                                           |
 | Popup                                  | Shows the recordings, sets the scenario                   |
 
-Media keys and OS controls can't be automated: that's what this tool is for, on real YouTube.
+The `media-session` case calls the page's handler the way the browser does on a media key. A real
+media key can't be automated. It goes from the OS to the browser, which then calls the handler.
+Playwright's and DevTools' key events reach the page only as a DOM `keydown`: when tried, no action
+ran and the video didn't pause. So a person still has to check, on real YouTube, that real keys,
+the OS panel and headsets reach the handlers, in the foreground and in the background. Real YouTube
+does register them: loaded once in Chromium, its `base.js` set `play`, `pause`, `seekbackward`,
+`seekforward`, `seekto`, `nexttrack` and `previoustrack`, and the probe saw all of them.
+
+Playwright's WebKit on Windows has neither the Media Session API nor media playback, so there the
+tests mock both (`e2e/youtube.ts`). The mocks are installed before the probe starts, as the
+browser's own APIs would be.
 Earlier checks also showed that `userActivation.isActive` stays true for ~5 s after any input in
 Chromium and WebKit, so on its own it can't tell a YouTube pause shortly after a click from the
 user's.
@@ -96,5 +114,6 @@ user's.
 ## Limits
 
 - Console detection is per engine: Chromium `<anonymous>`, Firefox `debugger eval code`; Safari's
-  is unverified. Async hops (timers, promises) cut stacks.
+  is unverified, and its e2e test skips in WebKit, whose stacks don't mark Playwright's
+  `evaluate()`. Async hops (timers, promises) cut stacks.
 - The output isn't minified: the call tracer recognizes its own stack frames by their names.

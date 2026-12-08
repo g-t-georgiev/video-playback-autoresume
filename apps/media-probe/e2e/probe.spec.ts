@@ -1,20 +1,26 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
-import { lastPause, playVideo, serveYouTube, WATCH_URL } from "./youtube";
+import {
+  lastPause,
+  mediaPlaybackShim,
+  mediaSessionShim,
+  playVideo,
+  serveYouTube,
+  WATCH_URL,
+} from "./youtube";
 
 const dist = (path: string) => fileURLToPath(new URL(`../dist/${path}`, import.meta.url));
 const EXTENSION_DIR = dist("extension/chromium");
 
 /**
  * `extension` loads the unpacked Chromium extension (MAIN-world content
- * script); `userscript` injects the userscript build at document start, like a
- * userscript manager. Both must record the same things.
+ * script); `userscript` and `userscript-webkit` inject the userscript build at
+ * document start, like a userscript manager, in Chromium and in WebKit (Safari's
+ * engine). All must record the same things.
  */
 const test = base.extend<{ context: BrowserContext; page: Page }>({
-  // Playwright requires an object pattern for the (unused) fixtures argument.
-  // oxlint-disable-next-line no-empty-pattern
-  context: async ({}, use, testInfo) => {
+  context: async ({ browser }, use, testInfo) => {
     const context =
       testInfo.project.name === "extension"
         ? await chromium.launchPersistentContext("", {
@@ -24,9 +30,12 @@ const test = base.extend<{ context: BrowserContext; page: Page }>({
               `--load-extension=${EXTENSION_DIR}`,
             ],
           })
-        : await (await chromium.launch()).newContext();
+        : await browser.newContext();
 
-    if (testInfo.project.name === "userscript") {
+    if (testInfo.project.name.startsWith("userscript")) {
+      // Before the probe, like the browser's own APIs would be.
+      await context.addInitScript(mediaSessionShim);
+      await context.addInitScript(mediaPlaybackShim);
       await context.addInitScript(readFileSync(dist("userscript/media-probe.user.js"), "utf8"));
     }
     await serveYouTube(context);
@@ -71,7 +80,31 @@ test("attributes a click on the player to the user", async ({ page }) => {
     });
 });
 
-test("attributes a pause from the console", async ({ page }) => {
+test("attributes a Media Session action (media key, OS panel) to the user", async ({ page }) => {
+  test.skip(
+    !test.info().project.name.startsWith("userscript"),
+    "The shim that triggers actions is only installed with the userscript.",
+  );
+  await playVideo(page);
+
+  // What the browser does on a media key: call the page's handler. Automation
+  // can't press a real one (Playwright's key events reach only the DOM).
+  await page.evaluate(() =>
+    (window as unknown as { __mediaSessionAction(action: string): void }).__mediaSessionAction(
+      "pause",
+    ),
+  );
+
+  await expect
+    .poll(() => lastPause(page))
+    .toMatchObject({ verdict: "media-session", userIntent: true });
+});
+
+test("attributes a pause from the console", async ({ page, browserName }) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit stacks don't mark Playwright's evaluate(); check Safari's console by hand.",
+  );
   await playVideo(page);
 
   await page.evaluate(() => (document.getElementById("video") as HTMLVideoElement).pause());

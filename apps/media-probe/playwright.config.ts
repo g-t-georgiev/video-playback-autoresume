@@ -9,5 +9,10 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { trace: "retain-on-failure" },
-  projects: [{ name: "extension" }, { name: "userscript" }],
+  projects: [
+    { name: "extension", use: { browserName: "chromium" } },
+    { name: "userscript", use: { browserName: "chromium" } },
+    // Safari's engine: the extension can't be loaded there, the userscript can.
+    { name: "userscript-webkit", use: { browserName: "webkit" } },
+  ],
 });
