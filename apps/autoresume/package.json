@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@vpa/dom": "workspace:*",
+    "@vpa/media-intent": "workspace:*",
     "@vpa/youtube": "workspace:*"
   },
   "devDependencies": {

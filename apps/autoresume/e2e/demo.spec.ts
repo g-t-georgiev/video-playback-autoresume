@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DemoPage } from "./demo-page";
+import { runMediaSessionAction, shimMediaSession } from "./media-session";
 
 let demo: DemoPage;
 
@@ -88,6 +89,16 @@ test.describe("user pauses are left alone", () => {
   test("pressing Space on the player", async ({ page }) => {
     await demo.player.focus();
     await page.keyboard.press("Space");
+    await demo.expectStaysPaused();
+  });
+
+  test("a headset button, through the Media Session handler", async ({ page }) => {
+    // It sends no keydown, even to a focused page: only the handler runs.
+    await shimMediaSession(page);
+    await demo.goto();
+
+    await runMediaSessionAction(page, "pause");
+
     await demo.expectStaysPaused();
   });
 

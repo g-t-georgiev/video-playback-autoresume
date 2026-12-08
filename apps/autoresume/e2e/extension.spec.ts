@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, expect, test as base, type BrowserContext } from "@playwright/test";
 import { BASE_URL } from "../playwright.config";
 import { DemoPage } from "./demo-page";
+import { runMediaSessionAction, shimMediaSession } from "./media-session";
 
 const EXTENSION_DIR = fileURLToPath(new URL("../dist/extension/chromium", import.meta.url));
 const YOUTUBE = "https://www.youtube.com";
@@ -59,6 +60,16 @@ test("the content script resumes and confirms the prompt", async ({ page }) => {
   await demo.expectPlaying();
   await expect(demo.prompt).toHaveCount(0);
   await expect(demo.stat("widget-confirms")).toHaveText("1");
+});
+
+test("a headset button pause is left alone, via the page-world relay", async ({ page }) => {
+  await shimMediaSession(page);
+  const demo = new DemoPage(page);
+  await demo.goto(`${YOUTUBE}/demo/`);
+
+  await runMediaSessionAction(page, "pause");
+
+  await demo.expectStaysPaused();
 });
 
 test("the content script saves the toggle in extension storage", async ({ page }) => {

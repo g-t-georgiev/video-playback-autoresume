@@ -67,6 +67,13 @@ player.on("video-swapped", ({ generation }) => {
   log.add(`<video> element replaced (#${generation})`);
 });
 
+// --- Media Session -------------------------------------------------------
+
+// Like YouTube: headset buttons, media keys and the OS media panel pause and
+// play through these handlers (headset buttons send no keydown at all).
+navigator.mediaSession?.setActionHandler("pause", () => player.mediaSessionPause());
+navigator.mediaSession?.setActionHandler("play", () => void player.play("user"));
+
 // --- Force buttons -------------------------------------------------------
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-action]")) {

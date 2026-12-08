@@ -13,6 +13,12 @@ It works whatever language YouTube is in.
 - An on/off button sits in the player's control bar, so it is also reachable in fullscreen
   (_Button in player_).
 
+Pauses you make yourself stay paused: clicks in the player, Space, media keys, headset buttons and
+the OS media controls. Headset buttons reach the page only through YouTube's Media Session handlers,
+so a small script watches those from YouTube's own JS world, from the start of the page (the
+extension's MAIN-world content script; the scriptlet does it itself). This is also why the extension
+needs Safari 18 or later.
+
 In the background (another tab, a minimized window, or another window focused) it only resumes a
 pause when the prompt shows up, since it can't tell who paused otherwise: a pause by media keys or
 the OS media controls stays paused. If the browser refuses to play in the background, it resumes
