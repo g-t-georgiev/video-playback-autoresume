@@ -313,6 +313,20 @@ describe("AutoResumer", () => {
     expect(newVideo.play).toHaveBeenCalledTimes(1);
   });
 
+  it("resumes the new element when the page replaces the video before resuming", async () => {
+    const { video: oldVideo } = createPlayerDom();
+    await resumer.start();
+
+    oldVideo.pause();
+    const newVideo = createFakeVideo({ paused: true });
+    oldVideo.replaceWith(newVideo);
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(oldVideo.play).not.toHaveBeenCalled();
+    expect(newVideo.play).toHaveBeenCalledTimes(1);
+    expect(newVideo.paused).toBe(false);
+  });
+
   it("confirms a dialog that is already open when started", async () => {
     const { video } = createPlayerDom(createFakeVideo({ paused: true }));
     const yes = showConfirmDialog();
