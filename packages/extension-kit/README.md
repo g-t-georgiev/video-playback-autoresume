@@ -24,6 +24,19 @@ The plugin writes `<outDir>/<target>/` per target: every entry script, `manifest
 (with the Gecko ID for Firefox, minimum versions for Firefox and Safari) and PNG icons in 16, 32,
 48 and 128 px, rendered from the SVG masters (the small master for 16 and 32).
 
+More scripts and static files go into every target too, e.g. for a popup:
+
+```ts
+extensionPackages({
+  // …
+  scripts: { "popup.js": "src/popup/main.ts" },
+  files: { "popup.html": "src/popup/popup.html" },
+});
+```
+
+Each of `scripts` is bundled on its own into a self-contained IIFE (a nested Vite build), since an
+IIFE build has a single entry and extension scripts can't share chunks.
+
 ## Safari app
 
 ```sh

@@ -8,7 +8,7 @@ const PROBE = "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.ht
 const chromeProbeFrames = [
   "Error",
   `    at mediaIntentCaptureStack (${PROBE}:177:20)`,
-  `    at MediaIntentTracker.#site (${PROBE}:190:15)`,
+  `    at #mediaIntentSite (${PROBE}:190:15)`,
   `    at HTMLVideoElement.mediaIntentPause (${PROBE}:211:4)`,
 ];
 

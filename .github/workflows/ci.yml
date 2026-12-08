@@ -47,12 +47,13 @@ jobs:
             range="$BEFORE...HEAD"
           fi
 
-          # The extension kit (packaging script, manifest, icons), the app's
-          # manifest spec and brand, and anything that changes the toolchain or
+          # The extension kit (packaging script, manifest, icons), each app's
+          # manifest spec and icons, and anything that changes the toolchain or
           # this workflow.
           app='apps/autoresume/'
+          probe='apps/media-probe/'
           kit='packages/extension-kit/'
-          pattern="^(${kit}|${app}build/(manifest|targets)\.ts|${app}assets/brand/|(${app})?package\.json|bun\.lock|\.github/workflows/ci\.yml)"
+          pattern="^(${kit}|${app}build/(manifest|targets)\.ts|${app}assets/brand/|${probe}build/targets\.ts|${probe}assets/|(${app}|${probe})?package\.json|bun\.lock|\.github/workflows/ci\.yml)"
           # Build anyway if the range can't be diffed (e.g. a force-push).
           if ! changed=$(git diff --name-only "$range"); then
             echo "safari=true" >> "$GITHUB_OUTPUT"
@@ -86,6 +87,13 @@ jobs:
           path: |
             apps/autoresume/dist/scriptlet
             apps/autoresume/dist/extension
+      # Research tool, not released: kept apart from the script's builds.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-probe
+          path: |
+            apps/media-probe/dist/userscript
+            apps/media-probe/dist/extension
 
   e2e:
     name: E2E (Chromium, WebKit, extension)
@@ -119,7 +127,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: apps/autoresume/playwright-report
+          path: |
+            apps/autoresume/playwright-report
+            apps/media-probe/playwright-report
+          if-no-files-found: ignore
 
   safari:
     name: Safari app (macOS)
@@ -137,14 +148,17 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run package:safari
+      - name: Package the media probe
+        working-directory: apps/media-probe
+        run: bun run package:safari
       - name: Upload Xcode build log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: safari-build-log
           path: |
-            apps/autoresume/dist/safari-xcode/xcodebuild.log
-            apps/autoresume/dist/safari-xcode/**/*.entitlements
+            apps/*/dist/safari-xcode/xcodebuild.log
+            apps/*/dist/safari-xcode/**/*.entitlements
           if-no-files-found: ignore
       - name: Zip app (keeps bundle structure and signature)
         working-directory: apps/autoresume
@@ -153,3 +167,10 @@ jobs:
         with:
           name: safari-app
           path: apps/autoresume/dist/safari/video-playback-autoresume-safari.zip
+      - name: Zip the media probe app
+        working-directory: apps/media-probe
+        run: ditto -c -k --keepParent "dist/safari/Media Intent Probe.app" dist/safari/media-probe-safari.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-probe-safari
+          path: apps/media-probe/dist/safari/media-probe-safari.zip
