@@ -128,10 +128,16 @@ jobs:
         # Bun links each workspace package's binaries in that package.
         working-directory: apps/autoresume
         run: bunx playwright install --with-deps chromium webkit
-      # System libraries aren't in the cache.
+      # System libraries aren't in the cache. apt can hang on a slow mirror (once for 15 min):
+      # give each try 3 minutes and retry, rather than wait for the job's timeout.
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: apps/autoresume
-        run: bunx playwright install-deps chromium webkit
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 bunx playwright install-deps chromium webkit && exit 0
+            echo "::warning::install-deps attempt $attempt failed or timed out, retrying"
+          done
+          exit 1
       - run: bun run test:e2e
       - if: failure()
         uses: actions/upload-artifact@v4
