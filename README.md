@@ -51,18 +51,31 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job       | Runner | Does                                                                            |
-| --------- | ------ | ------------------------------------------------------------------------------- |
-| `changes` | Ubuntu | Decides whether the `safari` job needs to run                                   |
-| `checks`  | Ubuntu | `check`, unit tests, builds; uploads the app's `dist/` as an artifact           |
-| `e2e`     | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached) |
-| `safari`  | macOS  | Packages the Safari apps (script and media probe) and uploads them as artifacts |
+| Job       | Runner  | Does                                                                                    |
+| --------- | ------- | --------------------------------------------------------------------------------------- |
+| `changes` | Ubuntu  | Decides which of the jobs below this change needs                                       |
+| `checks`  | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
+| `e2e`     | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
+| `e2e-os`  | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
+| `safari`  | macOS   | Packages the Safari apps (script and media probe) and uploads them as artifacts         |
 
-macOS runners queue longer and cost more, so `safari` only runs for pushes to `main`, PRs into
-`main` (releases), manual runs, and other PRs and pushes that touch what it packages:
-the app's `scripts/package-safari.sh`, manifest, icon and extension build files and
-`assets/brand/`, either `package.json`, `bun.lock` or `ci.yml`. To build the app for any other branch, run the workflow
-manually (**Actions › CI › Run workflow**).
+The repository is private, so every job spends the account's Actions minutes, and Windows bills
+2x and macOS 10x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
+
+- **Docs only** (`*.md`, `.agent/`, `.claude/`, `.vscode/`): nothing else runs.
+- **`e2e-os`**: the script's source, build, demo and `e2e/os/`, the shared packages, and the
+  toolchain (`package.json`, `bun.lock`, root configs, the workflow and `.github/actions/`).
+- **`safari`**: the extension kit, each app's manifest, icon and target files and `assets/brand/`,
+  either `package.json`, `bun.lock`, the workflow and `.github/actions/`.
+- **Pushes to `dev`** (a PR just merged) skip `e2e-os` and `safari`: the PR ran them on the same
+  code.
+- **Pushes to `main`, PRs into `main` (releases) and manual runs** (**Actions › CI › Run
+  workflow**) run everything.
+
+`e2e-os` and `safari` also wait for `checks`, so a lint or unit-test failure doesn't spend Windows
+or macOS minutes. A newer push cancels the run in progress for the same branch or PR. Every job
+installs through `.github/actions/setup`, which restores Bun's package cache; Playwright's browsers
+are cached on Linux and Windows. Build artifacts are kept 14 days, failure reports 7.
 
 After every push to `main` (normally a merged `dev` → `main` release PR),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:
