@@ -126,7 +126,17 @@ export class RealBrowser {
     const id = ++this.#nextId;
     const response = new Promise<CdpMessage>((resolve) => this.#pending.set(id, resolve));
     this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
-    const message = await response;
+    // No command takes long; one that doesn't come back fails, naming itself, instead of
+    // running the test into its own timeout with nothing to go by.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<CdpMessage>((resolve) => {
+      timer = setTimeout(() => {
+        this.#pending.delete(id);
+        resolve({ error: { message: `no answer in ${COMMAND_TIMEOUT_MS / 1000} s` } });
+      }, COMMAND_TIMEOUT_MS);
+    });
+    const message = await Promise.race([response, timeout]);
+    clearTimeout(timer);
     if (message.error) throw new Error(`${method}: ${message.error.message}`);
     return message.result as T;
   }
@@ -209,21 +219,31 @@ export class RealPage {
    */
   async route(
     origin: string,
-    serve: (url: URL) => Promise<{ status: number; contentType: string; body: Buffer }>,
+    serve: (request: RoutedRequest) => Promise<RoutedResponse>,
   ): Promise<void> {
     this.browser.onEvent(async (message) => {
       if (message.method !== "Fetch.requestPaused" || message.sessionId !== this.sessionId) return;
       const { requestId, request } = message.params as {
         requestId: string;
-        request: { url: string };
+        request: { url: string; headers: Record<string, string> };
       };
-      const response = await serve(new URL(request.url));
-      await this.send("Fetch.fulfillRequest", {
-        requestId,
-        responseCode: response.status,
-        responseHeaders: [{ name: "Content-Type", value: response.contentType }],
-        body: response.body.toString("base64"),
-      }).catch(() => {});
+      try {
+        const response = await serve({ url: new URL(request.url), headers: request.headers });
+        await this.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: response.status,
+          responseHeaders: Object.entries(response.headers).map(([name, value]) => ({
+            name,
+            value,
+          })),
+          body: response.body.toString("base64"),
+        });
+      } catch (error) {
+        // Never leave a request paused: the page would wait on it forever
+        // (a navigation never commits, a script never runs).
+        console.warn(`Couldn't serve ${request.url}:`, error);
+        await this.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {});
+      }
     });
     await this.send("Fetch.enable", { patterns: [{ urlPattern: `${origin}/*` }] });
   }
@@ -331,6 +351,19 @@ export class RealPage {
       focused: document.hasFocus(),
     }));
   }
+}
+
+const COMMAND_TIMEOUT_MS = 15_000;
+
+export interface RoutedRequest {
+  url: URL;
+  headers: Record<string, string>;
+}
+
+export interface RoutedResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
 }
 
 export interface CdpMessage {
