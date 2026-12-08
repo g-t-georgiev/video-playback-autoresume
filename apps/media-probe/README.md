@@ -30,8 +30,8 @@ Session handlers YouTube registers while loading (media keys would then look `na
   Firefox restarts; Developer Edition and Nightly can install it for good, unsigned, with
   `xpinstall.signatures.required` set to `false`).
   Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`.
-- **Safari 18+** (macOS): run `bun run package:safari` on a Mac, or take the `media-probe-safari`
-  artifact from CI. Open the app once, enable Safari › Settings › Developer › "Allow unsigned
+- **Safari 18+** (macOS): run `bun run package:safari` on a Mac, or run the Safari app workflow by
+  hand with `media-probe` ticked and take its `media-probe-safari` artifact. Open the app once, enable Safari › Settings › Developer › "Allow unsigned
   extensions", turn the probe on in Settings › Extensions, and allow it on `youtube.com` (Safari
   asks per site). Safari 18 is the first with `"world": "MAIN"` content scripts. Older versions
   could only inject a `<script>` tag, which runs after YouTube's first scripts and needs YouTube's
