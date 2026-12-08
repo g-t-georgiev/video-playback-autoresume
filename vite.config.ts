@@ -8,8 +8,11 @@ import { contentScriptLib, scriptletLib } from "./build/targets";
  * Build modes:
  * - `scriptlet`: self-contained IIFE for Brave custom scriptlets → dist/scriptlet/
  * - `extension`: MV3 content script + manifests per browser → dist/extension/<target>/
- * Any other mode (e.g. `vp dev`) serves the demo page with the scriptlet IIFE.
+ * Any other mode (e.g. `vp dev`) serves the demo page with the scriptlet IIFE,
+ * bundled in memory, or read from dist/ when DEMO_SCRIPTLET=dist (`bun run demo:watch`).
  */
+const scriptletFromDist = process.env.DEMO_SCRIPTLET === "dist";
+
 const buildModes: Record<string, UserConfig["build"]> = {
   scriptlet: { outDir: "dist/scriptlet", lib: scriptletLib },
   extension: { outDir: "dist/extension", lib: contentScriptLib },
@@ -18,7 +21,10 @@ const buildModes: Record<string, UserConfig["build"]> = {
 export default defineConfig(({ mode }) => ({
   publicDir: false,
   server: { open: process.env.CI ? false : "/demo/" },
-  plugins: mode === "extension" ? [extensionPackages()] : [scriptletDevServer(), demoMediaServer()],
+  plugins:
+    mode === "extension"
+      ? [extensionPackages()]
+      : [scriptletDevServer({ fromDist: scriptletFromDist }), demoMediaServer()],
   build: {
     emptyOutDir: true,
     target: "es2022",

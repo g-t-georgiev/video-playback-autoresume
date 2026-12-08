@@ -50,17 +50,60 @@ describe("AutoResumer", () => {
     expect(yes.isConnected).toBe(false);
   });
 
+  it("confirms the dialog in any language", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+
+    const ja = showConfirmDialog({ label: "Ja" });
+    const click = vi.spyOn(ja, "click");
+    video.pause();
+
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a hidden dialog YouTube kept in the DOM", async () => {
+    const { video } = createPlayerDom(createFakeVideo({ paused: true }));
+    const stale = showConfirmDialog();
+    (stale.closest("ytd-popup-container") as HTMLElement).style.display = "none";
+    const click = vi.spyOn(stale, "click");
+
+    const started = resumer.start();
+    await vi.advanceTimersByTimeAsync(Timings.confirmButtonTimeoutMs);
+    await started;
+
+    expect(click).not.toHaveBeenCalled();
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
   it("gives up waiting for the dialog after the timeout", async () => {
     const { video } = createPlayerDom();
     await resumer.start();
-    const querySelector = vi.spyOn(document, "querySelector");
 
     video.pause();
     await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs + Timings.confirmButtonTimeoutMs);
-    const callsAfterTimeout = querySelector.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(Timings.confirmButtonTimeoutMs);
+    const late = showConfirmDialog();
+    const click = vi.spyOn(late, "click");
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(querySelector.mock.calls.length).toBe(callsAfterTimeout);
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it("leaves thumbnail previews alone", async () => {
+    createPlayerDom();
+    await resumer.start();
+    const preview = document.createElement("div");
+    preview.id = "inline-preview-player";
+    preview.className = "html5-video-player";
+    const previewVideo = createFakeVideo();
+    preview.append(previewVideo);
+    document.body.append(preview);
+
+    previewVideo.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+    expect(previewVideo.play).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -100,6 +143,24 @@ describe("AutoResumer", () => {
     await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
 
     expect(video.play).not.toHaveBeenCalled();
+  });
+
+  it("does not take its own click on the dialog for the user's", async () => {
+    // The dialog may sit inside the player (it does in the demo), and the next
+    // prompt can follow right after the resumer confirmed the last one.
+    const { wrapper, video } = createPlayerDom();
+    await resumer.start();
+
+    showConfirmDialog({ parent: wrapper });
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+    expect(video.play).toHaveBeenCalledTimes(1);
+
+    showConfirmDialog({ parent: wrapper });
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.play).toHaveBeenCalledTimes(2);
   });
 
   it("still resumes after a click outside the player", async () => {

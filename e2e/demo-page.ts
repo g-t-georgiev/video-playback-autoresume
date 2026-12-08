@@ -13,6 +13,10 @@ export class DemoPage {
     toggle: Locator;
     checkbox: Locator;
     handle: Locator;
+    iconButton: Locator;
+    menuButton: Locator;
+    toast: Locator;
+    playerButton: Locator;
   };
 
   constructor(readonly page: Page) {
@@ -24,11 +28,15 @@ export class DemoPage {
 
     const text = page.locator(".status-text");
     this.widget = {
-      pane: page.locator("div:has(> .status-text)"),
+      pane: page.locator(".status-pane"),
       text,
       toggle: page.locator(".status-switch"),
       checkbox: page.locator(".status-switch input"),
       handle: page.locator(".status-drag"),
+      iconButton: page.locator(".status-icon-button"),
+      menuButton: page.locator(".status-menu-button"),
+      toast: page.locator(".toast"),
+      playerButton: page.getByTestId("right-controls").locator(".player-button"),
     };
   }
 

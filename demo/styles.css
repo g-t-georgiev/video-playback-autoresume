@@ -114,6 +114,16 @@ body {
   background: rgb(255 255 255 / 0.22);
 }
 
+.ytp-right-controls {
+  display: flex;
+  height: 36px;
+  margin-left: auto;
+}
+
+.player-prompt yt-confirm-dialog-renderer {
+  display: block;
+}
+
 .player-prompt {
   position: absolute;
   left: 50%;

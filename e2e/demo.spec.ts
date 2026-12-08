@@ -43,7 +43,9 @@ test.describe("auto-resume", () => {
 
   test("resumes an external pause without a prompt", async () => {
     await demo.force("external");
-    await demo.expectPaused();
+    // The pause lasts only `resumeDelayMs` (500 ms), shorter than a click can take
+    // on a busy machine, so check the pause counter rather than the brief state.
+    await expect(demo.stat("pauses")).toHaveText("1");
 
     await demo.expectPlaying();
     await expect(demo.stat("auto-resumes")).toHaveText("1");
@@ -127,6 +129,76 @@ test.describe("toggle", () => {
     await demo.expectPlaying();
     await expect(demo.prompt).toHaveCount(0);
   });
+
+  test("remembers being turned off across reloads", async ({ page }) => {
+    await demo.widget.toggle.click();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+
+    await page.reload();
+    await expect(demo.widget.text).toBeVisible();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+
+    await demo.force("prompt");
+    await page.waitForTimeout(1_500);
+    await demo.expectPaused();
+  });
+});
+
+test.describe("notification", () => {
+  test("shows on resume and can turn auto-resume off", async () => {
+    await demo.force("external");
+    await demo.expectPlaying();
+
+    await expect(demo.widget.toast).toBeVisible();
+    await expect(demo.widget.toast).toContainText("Playback resumed");
+    await demo.widget.toast.getByRole("button", { name: "Turn off" }).click();
+
+    await expect(demo.widget.toast).toBeHidden();
+    await expect(demo.widget.checkbox).not.toBeChecked();
+  });
+
+  test("can be switched off in the options menu", async ({ page }) => {
+    await demo.widget.menuButton.click();
+    await page.getByRole("checkbox", { name: "Notify on resume" }).uncheck();
+
+    await demo.force("external");
+    await demo.expectPlaying();
+    await page.waitForTimeout(300);
+
+    await expect(demo.widget.toast).toBeHidden();
+  });
+});
+
+test.describe("player button", () => {
+  test("toggles auto-resume from the control bar", async () => {
+    await expect(demo.widget.playerButton).toHaveAttribute("aria-pressed", "true");
+
+    await demo.widget.playerButton.click();
+
+    await expect(demo.widget.playerButton).toHaveAttribute("aria-pressed", "false");
+    await expect(demo.widget.checkbox).not.toBeChecked();
+    await demo.expectPlaying();
+  });
+
+  test("can be removed in the options menu", async ({ page }) => {
+    await demo.widget.menuButton.click();
+    await page.getByRole("checkbox", { name: "Button in player" }).uncheck();
+
+    await expect(demo.widget.playerButton).toHaveCount(0);
+  });
+});
+
+test("collapses to its icon and remembers it", async ({ page }) => {
+  await demo.widget.iconButton.click();
+  await expect(demo.widget.text).toBeHidden();
+  await expect(demo.widget.iconButton).toHaveAttribute("aria-expanded", "false");
+
+  await page.reload();
+  await expect(demo.widget.iconButton).toBeVisible();
+  await expect(demo.widget.text).toBeHidden();
+
+  await demo.widget.iconButton.click();
+  await expect(demo.widget.text).toBeVisible();
 });
 
 test.describe("timers", () => {
@@ -157,6 +229,47 @@ test.describe("timers", () => {
   });
 });
 
+/** Equal to within layout rounding (Chromium snaps to 1/64 px). */
+function expectAt(actual: { x: number; y: number }, x: number, y: number): void {
+  expect(actual.x).toBeCloseTo(x, 1);
+  expect(actual.y).toBeCloseTo(y, 1);
+}
+
+test("the widget follows the pointer exactly and stays put on release", async ({ page }) => {
+  /** Drags by (dx, dy) from a point on `selector`, checking the pane every step of the way. */
+  async function drag(selector: string, fx: number, fy: number, dx: number, dy: number) {
+    const start = (await demo.widget.pane.boundingBox())!;
+    const handle = (await page.locator(selector).boundingBox())!;
+    const x = handle.x + handle.width * fx;
+    const y = handle.y + handle.height * fy;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + Math.sign(dx), y + Math.sign(dy));
+    expectAt(
+      (await demo.widget.pane.boundingBox())!,
+      start.x + Math.sign(dx),
+      start.y + Math.sign(dy),
+    );
+
+    await page.mouse.move(x + dx, y + dy, { steps: 8 });
+    const moved = (await demo.widget.pane.boundingBox())!;
+    expectAt(moved, start.x + dx, start.y + dy);
+
+    await page.mouse.up();
+    expectAt((await demo.widget.pane.boundingBox())!, moved.x, moved.y);
+  }
+
+  // Each drag starts from where the previous one was released, at a different
+  // grab point, alternating between the left half (saved from the left edge)
+  // and the right half (saved from the right edge).
+  await drag(".status-drag", 0.5, 0.15, -300, -200);
+  await drag(".status-drag", 0.5, 0.85, 300, 200);
+  await drag(".status-icon-button", 0.8, 0.8, -300, -200);
+  await drag(".status-icon-button", 0.2, 0.3, 300, 200);
+  await drag(".status-drag", 0.3, 0.5, -300, -200);
+});
+
 test("the widget can be dragged around", async ({ page }) => {
   const before = (await demo.widget.pane.boundingBox())!;
   const handle = (await demo.widget.handle.boundingBox())!;
@@ -169,4 +282,10 @@ test("the widget can be dragged around", async ({ page }) => {
   const after = (await demo.widget.pane.boundingBox())!;
   expect(after.x).toBeLessThan(before.x);
   expect(after.y).toBeLessThan(before.y);
+
+  await page.reload();
+  await expect(demo.widget.pane).toBeVisible();
+  const restored = (await demo.widget.pane.boundingBox())!;
+  expect(restored.x).toBeCloseTo(after.x, 0);
+  expect(restored.y).toBeCloseTo(after.y, 0);
 });

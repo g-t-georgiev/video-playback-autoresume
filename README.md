@@ -3,8 +3,19 @@
 # Video Playback Autoresume
 
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
-A small draggable pane in the bottom-right corner shows when playback was last resumed and lets you
-toggle the behaviour on and off.
+It works whatever language YouTube is in.
+
+- A small draggable pane in the bottom-right corner shows when playback was last resumed and lets
+  you toggle the behaviour on and off. Click its icon to collapse it to a small orb (and again to
+  expand it); the `⋯` menu holds the options below.
+- A notification appears each time playback is resumed, with a **Turn off** action
+  (_Notify on resume_).
+- An on/off button sits in the player's control bar, so it is also reachable in fullscreen
+  (_Button in player_).
+
+Settings (on/off, collapsed, options and the pane's position) are saved and shared by all YouTube
+tabs: in extension storage for the extension, in the site's `localStorage` for the scriptlet (or in
+memory if neither is available).
 
 Ships in two forms:
 
@@ -23,6 +34,8 @@ dev dependency.
 ```bash
 bun install
 bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
+bun run demo             # build the scriptlet into dist/, then serve and open /demo/
+bun run demo:watch       # rebuild dist/scriptlet/ on change and serve /demo/ with that file
 bun run build            # both distributions
 bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only
@@ -48,6 +61,16 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 the widget injected exactly like the Brave scriptlet, as a classic IIFE script served from
 `/user-video-autoresume.js` and rebuilt whenever `src/` changes.
 
+| Command              | Scriptlet the demo loads                                 | `dist/scriptlet/`       |
+| -------------------- | -------------------------------------------------------- | ----------------------- |
+| `bun run dev`        | Bundled in memory, rebuilt on change                     | Not written             |
+| `bun run demo`       | Bundled in memory, rebuilt on change                     | Built once, at start-up |
+| `bun run demo:watch` | The `dist/` file, rebuilt by a watcher; the page reloads | Rebuilt on every change |
+
+`demo:watch` runs `vp build --mode scriptlet --watch` and `vp dev` side by side and stops both on
+Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments go to `vp dev`
+(e.g. `bun run demo:watch --port 5199`).
+
 - **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
   a user pause, swap the `<video>` element (like YouTube navigation), or play.
 - **Timers**: run any case after N seconds, once or repeating, with a live countdown.
@@ -62,6 +85,8 @@ the widget injected exactly like the Brave scriptlet, as a classic IIFE script s
   with a fake `<video>` and fake timers, app wiring and manifest generation.
 - **E2E** (`e2e/`, Playwright):
   - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
+  - `scriptlet-scrollbars` project: the drag tests in Chromium with classic scrollbars shown,
+    which headless browsers otherwise hide.
   - `scriptlet-webkit` project: the same suite in WebKit, the Safari engine. It runs on Windows
     and Linux too, so Safari behaviour can be tested without a Mac.
   - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
@@ -74,12 +99,15 @@ First run: `bunx playwright install chromium webkit`.
 
 ```
 src/
-  components/   UI components (StatusPane = DragHandle + StatusText + ToggleSwitch)
+  components/   UI in shadow roots: StatusPane (grip, icon button, StatusText, ToggleSwitch,
+                SettingsMenu), Toast, PlayerButton
+  storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
   core/         AutoResumer: watches the <video> element and resumes playback
   utils/        DOM and time helpers
   entries/      Build entries: scriptlet.ts and content-script.ts
   test/         Unit test helpers (fake <video>, player DOM)
-  app.ts        Wires the UI to the AutoResumer
+  settings.ts   Typed, validated settings (enabled, position) on top of a store
+  app.ts        Wires the UI to the AutoResumer and the saved settings
   bootstrap.ts  Host guard + start after page load
 build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
 demo/           Demo page: fake player, case controls, timers, event log
@@ -131,11 +159,18 @@ requires an Apple Developer account.
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job      | Runner | Does                                                             |
-| -------- | ------ | ---------------------------------------------------------------- |
-| `checks` | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact |
-| `e2e`    | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests    |
-| `safari` | macOS  | Packages the Safari app and uploads it as an artifact            |
+| Job       | Runner | Does                                                                            |
+| --------- | ------ | ------------------------------------------------------------------------------- |
+| `changes` | Ubuntu | Decides whether the `safari` job needs to run                                   |
+| `checks`  | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact                |
+| `e2e`     | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached) |
+| `safari`  | macOS  | Packages the Safari app and uploads it as an artifact                           |
+
+macOS runners queue longer and cost more, so `safari` only runs for pushes to `main`, PRs into
+`main` (releases), manual runs, and other PRs and pushes that touch what it packages:
+`scripts/package-safari.sh`, the manifest, icon and extension build files, `assets/brand/`,
+`package.json`, `bun.lock` or `ci.yml`. To build the app for any other branch, run the workflow
+manually (**Actions › CI › Run workflow**).
 
 After every push to `main` (normally a merged `dev` → `main` release PR),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:

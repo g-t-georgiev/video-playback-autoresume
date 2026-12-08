@@ -29,6 +29,17 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"] },
     },
     {
+      // Headless browsers hide scrollbars, which hid a drag bug: fixed positions
+      // are laid out inside a classic scrollbar, not across the whole window.
+      name: "scriptlet-scrollbars",
+      testMatch: "demo.spec.ts",
+      grep: /dragged|follows the pointer/,
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+      },
+    },
+    {
       // Loads dist/extension/chromium; run `bun run build:extension` first.
       name: "extension",
       testMatch: "extension.spec.ts",
