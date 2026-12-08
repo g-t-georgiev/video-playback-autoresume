@@ -3,6 +3,12 @@
 All notable changes to Video Playback Autoresume. Versions follow [Semantic Versioning](https://semver.org);
 each one is tagged `vX.Y.Z` and published as a GitHub Release.
 
+## [1.0.1](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.0.0...v1.0.1) - 2026-12-08
+
+### Fixes
+
+- resume the new video when the page replaces it during the resume delay ([#34](https://github.com/g-t-georgiev/video-playback-autoresume/pull/34))
+
 ## 1.0.0 - 2026-12-08
 
 ### Features
