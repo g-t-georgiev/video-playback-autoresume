@@ -88,6 +88,13 @@
         "vite-plus": "1.9.0",
       },
     },
+    "tooling/release": {
+      "name": "@vpa/release",
+      "version": "0.0.0",
+      "devDependencies": {
+        "vite-plus": "1.9.0",
+      },
+    },
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
@@ -333,6 +340,8 @@
     "@vpa/lint": ["@vpa/lint@workspace:tooling/lint"],
 
     "@vpa/media-intent": ["@vpa/media-intent@workspace:packages/media-intent"],
+
+    "@vpa/release": ["@vpa/release@workspace:tooling/release"],
 
     "@vpa/youtube": ["@vpa/youtube@workspace:packages/youtube"],
 

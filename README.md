@@ -58,6 +58,7 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 | `e2e`     | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
 | `e2e-os`  | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
 | `safari`  | macOS   | Packages the Safari apps (script and media probe) and uploads them as artifacts         |
+| `release` | Ubuntu  | On `main`, after all the others: tags and publishes a new version (see Releases)        |
 
 The repository is private, so every job spends the account's Actions minutes, and Windows bills
 2x and macOS 10x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
@@ -90,3 +91,28 @@ without pushing if that merge conflicts.
   [Conventional Branch](https://conventional-branch.github.io/) naming (`feat/…`, `fix/…`,
   `chore/…`) and merged back into `dev`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+
+## Releases
+
+The version lives in `apps/autoresume/package.json`; the extension manifests and the Safari app
+take it from there. [`CHANGELOG.md`](CHANGELOG.md) lists each version's features, fixes and
+breaking changes, generated from the Conventional Commits (internal scopes such as `ci`, `e2e`,
+`demo` and `media-probe` are left out). The media probe is a research tool and isn't released.
+
+1. On an up-to-date `dev` with a clean working tree:
+
+   ```sh
+   bun run release --dry-run   # preview the version and its changelog section
+   bun run release             # or: patch | minor | major | X.Y.Z
+   ```
+
+   With no argument it bumps by what the commits since the last tag call for: major for a
+   breaking change (`feat!:` or a `BREAKING CHANGE:` footer), minor for a `feat`, else patch.
+   Before the first tag, it releases the current version as is. It updates `package.json` and
+   `CHANGELOG.md` and commits them as `chore(release): vX.Y.Z` (nothing is pushed or tagged).
+
+2. Push `dev` and open the release PR from `dev` into `main`. Edit `CHANGELOG.md` in the PR if
+   an entry needs rewording.
+3. Merge it. On `main`, CI runs every job, then the `release` job tags `vX.Y.Z` and publishes a
+   GitHub Release with the version's changelog section and the builds: the Brave scriptlet, the
+   Chromium and Firefox extension zips and the Safari app.
