@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { isPlayerVideo, isYouTubeHost } from "./index";
+import { isPlayerVideo, isPromptOpen, isYouTubeHost } from "./index";
 import { createFakeVideo, createPlayerDom, showConfirmDialog } from "./testing";
 
 afterEach(() => {
@@ -24,6 +24,49 @@ describe("isPlayerVideo", () => {
     expect(isPlayerVideo(document.createElement("video"))).toBe(false);
     expect(isPlayerVideo(document.body)).toBe(false);
     expect(isPlayerVideo(null)).toBe(false);
+  });
+});
+
+describe("isPromptOpen", () => {
+  function setVisibility(value: DocumentVisibilityState): void {
+    Object.defineProperty(document, "visibilityState", { value, configurable: true });
+  }
+
+  afterEach(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+
+  it("accepts an open, rendered prompt", () => {
+    expect(isPromptOpen(showConfirmDialog())).toBe(true);
+  });
+
+  it("rejects a closed prompt kept in the DOM, shown or hidden page", () => {
+    const button = showConfirmDialog({ state: "closed" });
+
+    expect(isPromptOpen(button)).toBe(false);
+    setVisibility("hidden");
+    expect(isPromptOpen(button)).toBe(false);
+  });
+
+  it("accepts an open prompt a hidden page hasn't rendered", () => {
+    const button = showConfirmDialog({ state: "opening" });
+    setVisibility("hidden");
+
+    expect(isPromptOpen(button)).toBe(true);
+  });
+
+  it("waits for a shown page to render it", () => {
+    expect(isPromptOpen(showConfirmDialog({ state: "opening" }))).toBe(false);
+  });
+
+  it("without the dialog around it, goes by the button's visibility", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    setVisibility("hidden");
+    expect(isPromptOpen(button)).toBe(true);
+
+    button.style.display = "none";
+    expect(isPromptOpen(button)).toBe(false);
   });
 });
 

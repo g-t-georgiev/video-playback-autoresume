@@ -9,6 +9,8 @@ export const Selectors = {
     "yt-confirm-dialog-renderer #confirm-button button",
     'ytd-popup-container button[aria-label="Yes"]',
   ].join(", "),
+  /** The Polymer dialog around the prompt; YouTube keeps it in the DOM once closed. */
+  PromptDialog: "tp-yt-paper-dialog",
   PlayButton: "button.ytp-play-button",
   PlayerWrapper: ".html5-video-player",
   /** Muted previews that play while hovering thumbnails; never resume those. */

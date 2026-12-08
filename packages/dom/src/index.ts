@@ -3,6 +3,11 @@ export interface FindElementOptions {
   timeout?: number;
   /** Skip matches that aren't rendered, e.g. a closed dialog YouTube keeps in the DOM. */
   visible?: boolean;
+  /**
+   * Accept only matches that pass this test, rechecked when an attribute that
+   * can show or hide an element changes. Replaces `visible`.
+   */
+  match?: (element: Element) => boolean;
   /** Stop waiting, resolving with `null`, once aborted. */
   signal?: AbortSignal;
 }
@@ -17,11 +22,12 @@ const VISIBILITY_ATTRIBUTES = ["class", "style", "hidden", "aria-hidden", "open"
  */
 export function findElement<E extends Element = HTMLElement>(
   selector: string,
-  { timeout, visible = false, signal }: FindElementOptions = {},
+  { timeout, visible = false, match: accept, signal }: FindElementOptions = {},
 ): Promise<E | null> {
+  const test = accept ?? (visible ? isVisible : undefined);
   const match = (): E | null => {
     for (const element of document.querySelectorAll<E>(selector)) {
-      if (!visible || isVisible(element)) return element;
+      if (!test || test(element)) return element;
     }
     return null;
   };
@@ -54,8 +60,8 @@ export function findElement<E extends Element = HTMLElement>(
     observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
-      attributes: visible,
-      attributeFilter: visible ? VISIBILITY_ATTRIBUTES : undefined,
+      attributes: test !== undefined,
+      attributeFilter: test ? VISIBILITY_ATTRIBUTES : undefined,
     });
     signal?.addEventListener("abort", onAbort, { once: true });
     if (timeout !== undefined) timer = setTimeout(() => finish(null), timeout);

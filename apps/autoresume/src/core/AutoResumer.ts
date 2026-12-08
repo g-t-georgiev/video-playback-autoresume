@@ -1,5 +1,5 @@
 import { blurActiveElement, findElement, isActiveElement, isPageActive } from "@vpa/dom";
-import { isPlayerVideo, Selectors } from "@vpa/youtube";
+import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import { Timings } from "../config";
 
 export interface AutoResumerOptions {
@@ -218,7 +218,8 @@ export class AutoResumer {
 
   /**
    * Background pause: wait, for as long as the video stays paused, for the
-   * prompt. Without one (e.g. a media key), the pause is left alone.
+   * prompt. Without one (e.g. a media key), the pause is left alone. A hidden
+   * page doesn't render the prompt, but it opens: see `isPromptOpen`.
    */
   async #resumeOnPrompt(video: HTMLVideoElement): Promise<void> {
     const wait = new AbortController();
@@ -226,7 +227,7 @@ export class AutoResumer {
     this.#background = "waiting";
 
     const confirmButton = await findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
-      visible: true,
+      match: isPromptOpen,
       signal: wait.signal,
     });
 
@@ -290,7 +291,7 @@ export class AutoResumer {
   #findConfirmButton(): Promise<HTMLButtonElement | null> {
     return findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
       timeout: Timings.confirmButtonTimeoutMs,
-      visible: true,
+      match: isPromptOpen,
     });
   }
 }

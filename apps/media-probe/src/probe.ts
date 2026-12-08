@@ -1,6 +1,5 @@
-import { isVisible } from "@vpa/dom";
 import type { MediaIntentTracker } from "@vpa/media-intent";
-import { isPlayerVideo, Selectors } from "@vpa/youtube";
+import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import type { EventData, ProbeEvent } from "./events";
 import { reportRows, summaryRows, type Row } from "./report";
 
@@ -166,7 +165,7 @@ export function installProbe(
           type,
           media: mediaId(media),
           player: isPlayerVideo(media),
-          prompt: [...document.querySelectorAll(Selectors.ConfirmButton)].some(isVisible),
+          prompt: [...document.querySelectorAll(Selectors.ConfirmButton)].some(isPromptOpen),
           activeElement: describe(document.activeElement),
           playbackState: navigator.mediaSession?.playbackState ?? null,
           ...assessment,

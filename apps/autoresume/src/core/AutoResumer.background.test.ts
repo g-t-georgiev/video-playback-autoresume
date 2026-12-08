@@ -51,6 +51,37 @@ describe.each<PageState>(["hidden", "unfocused"])("AutoResumer while the page is
     expect(onResume).toHaveBeenCalledTimes(1);
   });
 
+  // Minimized or in a background tab: no animation frames, so YouTube's dialog
+  // opens but doesn't render.
+  it.runIf(state === "hidden")("confirms a prompt that opened but isn't rendered", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    setPageState(state);
+
+    video.pause();
+    const yes = showConfirmDialog({ state: "opening" });
+    const click = vi.spyOn(yes, "click");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(video.paused).toBe(false);
+    expect(onResume).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a closed prompt kept in the DOM", async () => {
+    const { video } = createPlayerDom();
+    const stale = showConfirmDialog({ state: "closed" });
+    const click = vi.spyOn(stale, "click");
+    await resumer.start();
+    setPageState(state);
+
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 10);
+
+    expect(click).not.toHaveBeenCalled();
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
   it("waits for a prompt that renders late", async () => {
     const { video } = createPlayerDom();
     await resumer.start();
