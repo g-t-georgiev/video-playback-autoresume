@@ -17,15 +17,15 @@ permissions:
 
 jobs:
   # Decides which jobs this change needs. The repository is private, so every job
-  # spends the account's Actions minutes, and Windows bills 2x and macOS 10x Linux.
+  # spends the account's Actions minutes, and Windows bills 2x Linux. (The Safari
+  # app, on macOS at 10x, is built only by hand: see safari.yml.)
   #
   # - code: anything but docs and agent notes. Docs-only changes run nothing else.
   # - os: inputs of the real-OS e2e suite (the script, its packages, the suite).
-  # - safari: inputs of the Safari app (the extension kit, manifests, icons).
   #
   # Releases (main), PRs into main and manual runs get everything. A push to dev
-  # is a PR that was just merged, so it skips the Windows and macOS jobs the PR
-  # already ran on the same code.
+  # is a PR that was just merged, so it skips the Windows job the PR already ran
+  # on the same code.
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -33,7 +33,6 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       os: ${{ steps.filter.outputs.os }}
-      safari: ${{ steps.filter.outputs.safari }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           all() {
-            printf "code=true\nos=true\nsafari=true\n" >> "$GITHUB_OUTPUT"
+            printf "code=true\nos=true\n" >> "$GITHUB_OUTPUT"
             exit 0
           }
           if [[ "$EVENT" == "workflow_dispatch" || "$REF" == "refs/heads/main" || "$BASE_REF" == "main" ]]; then
@@ -63,20 +62,16 @@ jobs:
           changed=$(git diff --name-only "$range") || all
 
           app='apps/autoresume/'
-          probe='apps/media-probe/'
-          kit='packages/extension-kit/'
           toolchain='package\.json|bun\.lock|tsconfig\.base\.json|vite\.config\.ts|\.github/(workflows/ci\.yml|actions/)'
           docs='(^|/)[^/]*\.md$|^\.(agent|claude|vscode)/|^LICENSE'
           os="^(${app}(src|build|demo|scripts|e2e/os)/|${app}[^/]*\.(json|ts)$|packages/[^/]+/(src/|scripts/|package\.json)|${toolchain})"
-          safari="^(${kit}|${app}build/(manifest|targets)\.ts|${app}assets/brand/|${probe}build/targets\.ts|${probe}assets/|(${app}|${probe})?package\.json|bun\.lock|\.github/(workflows/ci\.yml|actions/))"
 
           matches() { grep -vE "$docs" <<<"$changed" | grep -qE "$1"; }
           echo "code=$(matches . && echo true || echo false)" >> "$GITHUB_OUTPUT"
           if [[ "$EVENT" == "push" ]]; then
-            printf "os=false\nsafari=false\n" >> "$GITHUB_OUTPUT"
+            echo "os=false" >> "$GITHUB_OUTPUT"
           else
             echo "os=$(matches "$os" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-            echo "safari=$(matches "$safari" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           fi
           echo "Changed files:"; sed 's/^/  /' <<<"$changed"
           cat "$GITHUB_OUTPUT"
@@ -180,53 +175,14 @@ jobs:
           path: apps/autoresume/playwright-report
           if-no-files-found: ignore
 
-  safari:
-    name: Safari app (macOS)
-    needs: [changes, checks]
-    if: needs.changes.outputs.safari == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - run: bun run package:safari
-      - name: Package the media probe
-        working-directory: apps/media-probe
-        run: bun run package:safari
-      - name: Upload Xcode build log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: safari-build-log
-          retention-days: 7
-          path: |
-            apps/*/dist/safari-xcode/xcodebuild.log
-            apps/*/dist/safari-xcode/**/*.entitlements
-          if-no-files-found: ignore
-      - name: Zip app (keeps bundle structure and signature)
-        working-directory: apps/autoresume
-        run: ditto -c -k --keepParent "dist/safari/Video Playback Autoresume.app" dist/safari/video-playback-autoresume-safari.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: safari-app
-          retention-days: 14
-          path: apps/autoresume/dist/safari/video-playback-autoresume-safari.zip
-      - name: Zip the media probe app
-        working-directory: apps/media-probe
-        run: ditto -c -k --keepParent "dist/safari/Media Intent Probe.app" dist/safari/media-probe-safari.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: media-probe-safari
-          retention-days: 14
-          path: apps/media-probe/dist/safari/media-probe-safari.zip
-
   # On main, once everything above passed: if apps/autoresume/package.json has a
   # version that isn't tagged yet (`bun run release` bumped it on dev), tag it and
   # publish a GitHub Release with its CHANGELOG.md notes and the builds above.
-  # Any other push to main finds the version tagged and does nothing.
+  # Any other push to main finds the version tagged and does nothing. The Safari
+  # app isn't in it: run safari.yml with the tag to attach it when it's wanted.
   release:
     name: Release
-    needs: [checks, e2e, e2e-os, safari]
+    needs: [checks, e2e, e2e-os]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -257,11 +213,6 @@ jobs:
           name: dist
           path: release/dist
       - if: steps.version.outputs.new == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: safari-app
-          path: release/safari
-      - if: steps.version.outputs.new == 'true'
         name: Publish v${{ steps.version.outputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -274,7 +225,6 @@ jobs:
           cp release/dist/scriptlet/user-video-autoresume.js release/assets/user-video-autoresume.js
           cp release/dist/extension/chromium.zip "release/assets/$name-chromium.zip"
           cp release/dist/extension/firefox.zip "release/assets/$name-firefox.zip"
-          cp release/safari/video-playback-autoresume-safari.zip "release/assets/$name-safari.zip"
           gh release create "v$VERSION" release/assets/* \
             --target "$GITHUB_SHA" \
             --title "v$VERSION" \

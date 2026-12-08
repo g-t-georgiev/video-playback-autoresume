@@ -1,0 +1,80 @@
+name: Safari app
+
+# Run by hand only (Actions › Safari app › Run workflow): macOS runners bill 10x
+# Linux minutes and are often busy, so CI and releases don't wait for them.
+#
+# - Leave `release` empty to build the branch picked in "Use workflow from" and
+#   get the app as a run artifact.
+# - Set `release` to a tag (e.g. v1.0.0) to build that tag and attach the app to
+#   its GitHub Release, replacing an earlier upload.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release tag to build and attach the app to (e.g. v1.0.0). Empty: just build."
+        required: false
+        default: ""
+      media-probe:
+        description: "Also package the media probe app (a run artifact, never released)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: Safari app (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release || github.ref }}
+      - uses: ./.github/actions/setup
+      - run: bun run package:safari
+      - name: Package the media probe
+        if: inputs.media-probe
+        working-directory: apps/media-probe
+        run: bun run package:safari
+      - name: Upload Xcode build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safari-build-log
+          retention-days: 7
+          path: |
+            apps/*/dist/safari-xcode/xcodebuild.log
+            apps/*/dist/safari-xcode/**/*.entitlements
+          if-no-files-found: ignore
+      - name: Zip app (keeps bundle structure and signature)
+        working-directory: apps/autoresume
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "ZIP=video-playback-autoresume-v$version-safari.zip" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent "dist/safari/Video Playback Autoresume.app" "dist/safari/video-playback-autoresume-v$version-safari.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari-app
+          retention-days: 14
+          path: apps/autoresume/dist/safari/${{ env.ZIP }}
+      - name: Attach to ${{ inputs.release }}
+        if: inputs.release != ''
+        working-directory: apps/autoresume
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE" "dist/safari/$ZIP" --clobber
+      - name: Zip the media probe app
+        if: inputs.media-probe
+        working-directory: apps/media-probe
+        run: ditto -c -k --keepParent "dist/safari/Media Intent Probe.app" dist/safari/media-probe-safari.zip
+      - if: inputs.media-probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-probe-safari
+          retention-days: 14
+          path: apps/media-probe/dist/safari/media-probe-safari.zip

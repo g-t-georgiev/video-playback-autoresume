@@ -172,8 +172,9 @@ Safari extensions only run inside a native macOS app built with Xcode, so this s
 Safari itself has no Windows version. From Windows you can still:
 
 - test the widget in **WebKit**, Safari's engine: `bun run test:e2e` includes a WebKit project;
-- get a **ready-built app** from CI: the `safari` job (macOS runner) runs
-  `bun run package:safari` and uploads `video-playback-autoresume-safari.zip` as an artifact.
+- get a **ready-built app** from CI: run the Safari app workflow by hand (see the
+  [root README](../../README.md#ci)); it uploads the app as an artifact, or attaches it to a
+  release.
 
 On a Mac, either unzip that artifact or build it yourself with `bun run package:safari`
 (`dist/safari/Video Playback Autoresume.app`). Then open the app once, enable Safari >
