@@ -132,6 +132,33 @@ jobs:
             apps/media-probe/playwright-report
           if-no-files-found: ignore
 
+  e2e-os:
+    # The real thing: a headed Chromium, really hidden/minimized/unfocused, with
+    # Windows' own media controls (media flyout, Play/Pause key) going through the
+    # OS and the browser to the page. See apps/autoresume/e2e/os/.
+    name: E2E (Windows media controls)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - working-directory: apps/autoresume
+        run: bunx playwright install chromium
+      - working-directory: apps/autoresume
+        run: bun run test:e2e:os
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-os
+          path: apps/autoresume/playwright-report
+          if-no-files-found: ignore
+
   safari:
     name: Safari app (macOS)
     needs: changes

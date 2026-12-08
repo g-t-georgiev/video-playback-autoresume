@@ -35,6 +35,11 @@ export interface MediaIntentTrackerOptions {
   calls?: "off" | "track" | "trace";
   /** Evidence older than this doesn't count, in ms. */
   windowMs?: number;
+  /**
+   * Input to leave out, e.g. on the tracker's own UI: clicks and typing
+   * there aren't the user playing or pausing.
+   */
+  ignoreInput?: (event: Event) => boolean;
 }
 
 /** Trusted input that counts as the user's. */
@@ -43,6 +48,11 @@ const CAPTURE = { capture: true } as const;
 
 /** The page's own methods, so they're restored exactly, even after other patches. */
 type Method<T> = { target: T; name: string; original: unknown };
+
+/** Where the input really happened: inside a shadow root, `event.target` is only its host. */
+function inputTarget(event: Event): EventTarget | null {
+  return event.composedPath()[0] ?? event.target;
+}
 
 function isEditable(target: EventTarget | null): boolean {
   return (
@@ -84,6 +94,7 @@ export class MediaIntentTracker {
 
   readonly windowMs: number;
   readonly #calls: NonNullable<MediaIntentTrackerOptions["calls"]>;
+  readonly #ignoreInput: MediaIntentTrackerOptions["ignoreInput"];
   readonly #listeners = new Set<(signal: IntentSignal) => void>();
   readonly #lastCalls = new WeakMap<
     HTMLMediaElement,
@@ -93,8 +104,13 @@ export class MediaIntentTracker {
   #lastAction: { action: MediaSessionAction; t: number } | null = null;
   #lastInput: { type: string; t: number } | null = null;
 
-  constructor({ calls = "off", windowMs = DEFAULT_WINDOW_MS }: MediaIntentTrackerOptions = {}) {
+  constructor({
+    calls = "off",
+    windowMs = DEFAULT_WINDOW_MS,
+    ignoreInput,
+  }: MediaIntentTrackerOptions = {}) {
     this.#calls = calls;
+    this.#ignoreInput = ignoreInput;
     this.windowMs = windowMs;
   }
 
@@ -237,16 +253,17 @@ export class MediaIntentTracker {
   }
 
   #onInput = (event: Event): void => {
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || this.#ignoreInput?.(event)) return;
 
     this.#lastInput = { type: event.type, t: performance.now() };
+    const target = inputTarget(event);
     // Never what's typed into fields, only that a key was pressed.
     const key =
       event instanceof KeyboardEvent
-        ? isEditable(event.target)
+        ? isEditable(target)
           ? "<typing>"
           : event.code || event.key
         : null;
-    this.#emit({ kind: "input", type: event.type, key, target: event.target });
+    this.#emit({ kind: "input", type: event.type, key, target });
   };
 }

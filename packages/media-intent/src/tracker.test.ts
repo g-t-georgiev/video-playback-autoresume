@@ -99,6 +99,35 @@ describe("MediaIntentTracker", () => {
     expect(signals).toContainEqual(expect.objectContaining({ kind: "input", key: "<typing>" }));
   });
 
+  it("never records what's typed into a field inside a shadow root", () => {
+    install();
+    const host = document.createElement("div");
+    const input = document.createElement("input");
+    host.attachShadow({ mode: "open" }).append(input);
+    document.body.append(host);
+
+    dispatchTrusted(
+      input,
+      new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true, composed: true }),
+    );
+
+    expect(signals).toContainEqual(expect.objectContaining({ kind: "input", key: "<typing>" }));
+    expect(signals).not.toContainEqual(expect.objectContaining({ key: "KeyA" }));
+  });
+
+  it("leaves out input `ignoreInput` rejects, e.g. on its own UI", () => {
+    const panel = document.createElement("div");
+    document.body.append(panel);
+    install({ ignoreInput: (event) => event.composedPath().includes(panel) });
+    const video = player();
+
+    dispatchTrusted(panel, new PointerEvent("pointerdown", { bubbles: true }));
+    video.pause();
+
+    expect(signals.filter((signal) => signal.kind === "input")).toEqual([]);
+    expect(tracker.assess(video, "pause").verdict).toBe("native");
+  });
+
   it("lets evidence expire after the window", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
     install({ windowMs: 500 });

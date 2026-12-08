@@ -53,6 +53,7 @@ bun run package:safari   # Safari app (macOS + Xcode)
 bun run test             # unit tests (Vitest + happy-dom)
 bun run test:watch       # unit tests in watch mode
 bun run test:e2e         # builds the extension, then runs Playwright e2e tests
+bun run test:e2e:os      # Windows: real browser + OS media controls (takes over the screen)
 bun run test:all         # unit + e2e
 ```
 
@@ -97,6 +98,16 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
   - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
     demo under `https://www.youtube.com/` to check that the content script is injected and works,
     and that it isn't injected on other sites.
+  - `os` project (`bun run test:e2e:os`, Windows, also in CI on `windows-latest`): the real thing,
+    for the scriptlet and the extension. Playwright keeps every page it controls visible and
+    focused, so `e2e/os/real-browser.ts` drives a plain headed Chromium over the DevTools protocol
+    instead. The page is then really behind another tab, in a minimized window or behind another
+    focused window. `e2e/os/windows-media.ps1` pauses through Windows' own media controls (the
+    media flyout, the way headset buttons go too) and presses the system-wide Play/Pause key, which
+    reach the page's Media Session handler through the OS and the browser. It checks that those
+    pauses are left alone, in the foreground and the background (also once back), and that the
+    "Continue watching?" prompt is confirmed in all of them. It takes over the screen's focus and
+    presses a media key, so it only runs when asked.
 
 First run: `bunx playwright install chromium webkit`.
 
@@ -117,6 +128,7 @@ build/          Build targets, the extension's manifest spec, Vite plugins (dev 
 demo/           Demo page: fake player, case controls, timers, event log
 assets/brand/   Icon SVG masters and palette (PNGs are rendered at build time)
 e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
+e2e/os/         Real-browser, real-OS media control tests (Windows)
 ```
 
 Shared code comes from the workspace packages: `@vpa/dom` (DOM helpers), `@vpa/youtube`

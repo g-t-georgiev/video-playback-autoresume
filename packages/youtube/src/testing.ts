@@ -4,6 +4,8 @@ import { vi, type Mock } from "vite-plus/test";
 export type FakeVideo = Omit<HTMLVideoElement, "play" | "pause"> & {
   play: Mock<() => Promise<void>>;
   pause: Mock<() => void>;
+  /** Plays to the end, like a real element: `ended` turns true, then `pause` and `ended` fire. */
+  finish: () => void;
 };
 
 /**
@@ -13,11 +15,15 @@ export type FakeVideo = Omit<HTMLVideoElement, "play" | "pause"> & {
 export function createFakeVideo({ paused = false } = {}): FakeVideo {
   const video = document.createElement("video") as FakeVideo;
   let isPaused = paused;
+  let isEnded = false;
 
   Object.defineProperty(video, "paused", { get: () => isPaused, configurable: true });
+  Object.defineProperty(video, "ended", { get: () => isEnded, configurable: true });
 
   video.play = vi.fn(async () => {
     if (!isPaused) return;
+    // Playing an ended video starts it over.
+    isEnded = false;
     isPaused = false;
     video.dispatchEvent(new Event("play"));
   });
@@ -26,6 +32,13 @@ export function createFakeVideo({ paused = false } = {}): FakeVideo {
     isPaused = true;
     video.dispatchEvent(new Event("pause"));
   });
+  video.finish = () => {
+    if (isPaused) return;
+    isEnded = true;
+    isPaused = true;
+    video.dispatchEvent(new Event("pause"));
+    video.dispatchEvent(new Event("ended"));
+  };
 
   return video;
 }

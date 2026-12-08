@@ -21,10 +21,14 @@ const OWN_FRAME = /mediaIntent|MediaIntentTracker/;
  *   `Object.<anonymous> (https://…)`),
  * - Firefox: `debugger eval code`,
  * - Safari: its console evaluator,
- * - Playwright/Puppeteer `evaluate()`.
+ * - Playwright/Puppeteer `evaluate()`,
+ * - WebKit/Gecko frames with no location at all (`@`, `global code@`,
+ *   `evaluate@`): code with no source URL, which is what the console and
+ *   automation run. Page scripts, inline ones too, always carry a URL. Native
+ *   frames (`eval@[native code]`) do have one.
  */
 const CONSOLE_FRAME =
-  /(?:^|\()<anonymous>(?::\d+)*\)?$|debugger eval code|evaluateWithScopeExtension|_evaluateOn|__(?:playwright|puppeteer)_evaluation_script__/;
+  /(?:^|\()<anonymous>(?::\d+)*\)?$|debugger eval code|evaluateWithScopeExtension|_evaluateOn|__(?:playwright|puppeteer)_evaluation_script__|^[^@]*@$/;
 
 const EXTENSION_URL = /(?:chrome|moz|safari-web)-extension:\/\/[^\s)]+|userscript\.html[^\s)]*/i;
 const PAGE_URL = /https?:\/\/[^\s)]+/;

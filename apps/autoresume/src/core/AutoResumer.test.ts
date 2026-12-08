@@ -90,6 +90,61 @@ describe("AutoResumer", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a pointer press", () => new PointerEvent("pointerdown", { bubbles: true })],
+    ["a key press", () => new KeyboardEvent("keydown", { key: "Enter", bubbles: true })],
+  ])("doesn't confirm a dialog the user opens with %s after resuming", async (_name, input) => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    // E.g. "Unsubscribe?", which has the same structure as the prompt.
+    document.body.dispatchEvent(input());
+    const confirm = showConfirmDialog({ label: "Unsubscribe" });
+    const click = vi.spyOn(confirm, "click");
+    await vi.advanceTimersByTimeAsync(Timings.confirmButtonTimeoutMs);
+
+    expect(click).not.toHaveBeenCalled();
+    expect(confirm.isConnected).toBe(true);
+  });
+
+  it("confirms a prompt that renders late, with no input meanwhile", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    const yes = showConfirmDialog();
+    await flushPromises();
+
+    expect(yes.isConnected).toBe(false);
+  });
+
+  it("doesn't replay a video that reached its end", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+
+    video.finish();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+    expect(video.play).not.toHaveBeenCalled();
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it("still resumes a later pause once the ended video is played again", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    video.finish();
+    await video.play();
+
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.play).toHaveBeenCalledTimes(2);
+    expect(video.paused).toBe(false);
+  });
+
   it("leaves thumbnail previews alone", async () => {
     createPlayerDom();
     await resumer.start();

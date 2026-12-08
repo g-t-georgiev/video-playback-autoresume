@@ -120,6 +120,20 @@ describe.each<PageState>(["hidden", "unfocused"])("AutoResumer while the page is
     expect(onResume).not.toHaveBeenCalled();
   });
 
+  it("leaves a video that reached its end alone, even once the page is back", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    setPageState(state);
+
+    video.finish();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 10);
+    setPageState("active");
+    await vi.advanceTimersByTimeAsync(Timings.confirmButtonTimeoutMs * 2);
+
+    expect(video.play).not.toHaveBeenCalled();
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
   it("still leaves it alone once the page is back", async () => {
     const { video } = createPlayerDom();
     await resumer.start();
