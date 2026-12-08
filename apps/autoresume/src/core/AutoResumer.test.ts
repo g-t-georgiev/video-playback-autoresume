@@ -133,6 +133,21 @@ describe("AutoResumer", () => {
     expect(video.play).not.toHaveBeenCalled();
   });
 
+  it.each(["MediaPlayPause", "MediaPause"])(
+    "does not resume a pause right after a %s media key press",
+    async (key) => {
+      const { video } = createPlayerDom();
+      await resumer.start();
+
+      // A media key in a focused window: Firefox sends it to the page too.
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: key, key }));
+      video.pause();
+      await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+      expect(video.play).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not resume a pause right after a click inside the player", async () => {
     // Engines like WebKit don't move focus to the player on click.
     const { video } = createPlayerDom();
