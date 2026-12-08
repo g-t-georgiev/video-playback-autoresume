@@ -38,6 +38,18 @@ describe("findElement", () => {
     await expect(promise).resolves.toBe(el);
   });
 
+  it("with `match`, waits until a match passes the test", async () => {
+    const el = document.createElement("p");
+    el.setAttribute("aria-hidden", "true");
+    document.body.append(el);
+
+    const promise = findElement("p", { match: (e) => !e.hasAttribute("aria-hidden") });
+    await vi.advanceTimersByTimeAsync(50);
+    el.removeAttribute("aria-hidden");
+
+    await expect(promise).resolves.toBe(el);
+  });
+
   it("resolves null after the timeout and stops watching", async () => {
     const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
     const promise = findElement("p", { timeout: 200 });

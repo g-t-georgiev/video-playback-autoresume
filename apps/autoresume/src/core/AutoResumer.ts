@@ -1,5 +1,5 @@
 import { blurActiveElement, findElement, isActiveElement, isPageActive } from "@vpa/dom";
-import { isPlayerVideo, Selectors } from "@vpa/youtube";
+import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import { Timings } from "../config";
 
 export interface AutoResumerOptions {
@@ -9,6 +9,19 @@ export interface AutoResumerOptions {
 
 /** Capture phase: media events don't bubble, and the page may stop propagation of its shortcuts. */
 const CAPTURE = { capture: true } as const;
+
+/**
+ * Keys that play or pause on purpose: Space, and the media keys. A media key
+ * reaches the page as a keydown only while its window is focused; otherwise
+ * it's a pause in the background, left alone unless the prompt shows up.
+ */
+const PLAY_KEYS: ReadonlySet<string> = new Set([
+  " ",
+  "MediaPlayPause",
+  "MediaPlay",
+  "MediaPause",
+  "MediaStop",
+]);
 
 /**
  * A pause while the page is in the background is:
@@ -38,7 +51,7 @@ export class AutoResumer {
   #resumeTimer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
   #userPaused = false;
-  #lastSpaceKeyAt = -Infinity;
+  #lastPlayKeyAt = -Infinity;
   #lastPlayerClickAt = -Infinity;
   /** Set while the resumer clicks the dialog itself, so that click isn't taken for the user's. */
   #confirming = false;
@@ -100,8 +113,8 @@ export class AutoResumer {
   }
 
   #onKeyDown = (event: KeyboardEvent): void => {
-    if (event.code === "Space" || event.key === " ") {
-      this.#lastSpaceKeyAt = performance.now();
+    if (event.code === "Space" || PLAY_KEYS.has(event.key)) {
+      this.#lastPlayKeyAt = performance.now();
     }
   };
 
@@ -133,7 +146,8 @@ export class AutoResumer {
     }
 
     // A pause is user-initiated when focus is on the player itself, or when it
-    // immediately follows a click inside the player or a Space key press.
+    // immediately follows a click inside the player or a Space or media key
+    // press.
     const focusOnPlayer = [
       Selectors.PlayerWrapper,
       Selectors.PlayButton,
@@ -142,7 +156,7 @@ export class AutoResumer {
     ].some(isActiveElement);
     const now = performance.now();
     const recentInput =
-      now - this.#lastSpaceKeyAt < Timings.userInputWindowMs ||
+      now - this.#lastPlayKeyAt < Timings.userInputWindowMs ||
       now - this.#lastPlayerClickAt < Timings.userInputWindowMs;
 
     this.#userPaused = focusOnPlayer || recentInput;
@@ -188,7 +202,7 @@ export class AutoResumer {
   };
 
   #resetUserInput(): void {
-    this.#lastSpaceKeyAt = -Infinity;
+    this.#lastPlayKeyAt = -Infinity;
     this.#lastPlayerClickAt = -Infinity;
   }
 
@@ -218,7 +232,8 @@ export class AutoResumer {
 
   /**
    * Background pause: wait, for as long as the video stays paused, for the
-   * prompt. Without one (e.g. a media key), the pause is left alone.
+   * prompt. Without one (e.g. a media key), the pause is left alone. A hidden
+   * page doesn't render the prompt, but it opens: see `isPromptOpen`.
    */
   async #resumeOnPrompt(video: HTMLVideoElement): Promise<void> {
     const wait = new AbortController();
@@ -226,7 +241,7 @@ export class AutoResumer {
     this.#background = "waiting";
 
     const confirmButton = await findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
-      visible: true,
+      match: isPromptOpen,
       signal: wait.signal,
     });
 
@@ -290,7 +305,7 @@ export class AutoResumer {
   #findConfirmButton(): Promise<HTMLButtonElement | null> {
     return findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
       timeout: Timings.confirmButtonTimeoutMs,
-      visible: true,
+      match: isPromptOpen,
     });
   }
 }

@@ -52,12 +52,25 @@ export function createPlayerDom(video: FakeVideo = createFakeVideo()) {
 /**
  * Adds the "Continue watching?" dialog with YouTube's structure; returns its
  * confirm button. `label` is the button's translated text ("Yes" in English).
+ *
+ * `state` is the Polymer dialog's: `open`, `opening` (open but not rendered
+ * yet, as in a hidden page, which runs no animation frames) or `closed` (kept
+ * in the DOM, hidden).
  */
 export function showConfirmDialog({
   label = "Yes",
   parent = document.body,
-}: { label?: string; parent?: Element } = {}): HTMLButtonElement {
+  state = "open",
+}: {
+  label?: string;
+  parent?: Element;
+  state?: "open" | "opening" | "closed";
+} = {}): HTMLButtonElement {
   const popup = document.createElement("ytd-popup-container");
+  const paperDialog = document.createElement("tp-yt-paper-dialog");
+  paperDialog.setAttribute("role", "dialog");
+  if (state !== "open") paperDialog.style.display = "none";
+  if (state === "closed") paperDialog.setAttribute("aria-hidden", "true");
   const dialog = document.createElement("yt-confirm-dialog-renderer");
   const confirm = document.createElement("yt-button-renderer");
   confirm.id = "confirm-button";
@@ -69,7 +82,8 @@ export function showConfirmDialog({
 
   confirm.append(yes);
   dialog.append(confirm);
-  popup.append(dialog);
+  paperDialog.append(dialog);
+  popup.append(paperDialog);
   parent.append(popup);
   return yes;
 }

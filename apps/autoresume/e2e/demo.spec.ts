@@ -32,7 +32,9 @@ test.describe("widget bundle", () => {
 test.describe("auto-resume", () => {
   test("resumes and confirms the 'Continue watching?' prompt", async () => {
     await demo.force("prompt");
-    await expect(demo.prompt).toBeVisible();
+    // The counter, not the prompt itself: the widget confirms it 500 ms after
+    // the pause, which a loaded browser can take to get to the next check.
+    await expect(demo.stat("prompts")).toHaveText("1");
 
     await demo.expectPlaying();
     await expect(demo.prompt).toHaveCount(0);
