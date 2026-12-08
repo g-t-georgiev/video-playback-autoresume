@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { build, type Plugin } from "vite-plus";
 import { iconPath, renderIcons, type IconMasters } from "./icons.ts";
 import { extensionTargets, type ExtensionTarget } from "./targets.ts";
+import { zip } from "./zip.ts";
 
 export interface ExtensionPackagesOptions {
   /** The manifest for each target, e.g. from `createManifest(target, spec)`. */
@@ -43,7 +44,9 @@ async function bundleScript(entry: string, root: string): Promise<string> {
 /**
  * Splits the build into one unpacked extension folder per target
  * (`<outDir>/<target>/`): every entry script, the extra `scripts` and `files`,
- * a `manifest.json` and PNG icons rendered from the SVG masters.
+ * a `manifest.json` and PNG icons rendered from the SVG masters. Each folder
+ * but Safari's is also packed as `<outDir>/<target>.zip`, for the stores and
+ * for Firefox, which only installs an extension for good from an archive.
  */
 export function extensionPackages({
   manifest,
@@ -81,14 +84,15 @@ export function extensionPackages({
       for (const [size, png] of renderIcons(masters)) sources.set(iconPath(size), png);
 
       for (const target of targets) {
-        for (const [fileName, source] of sources) {
+        const files = new Map(sources);
+        files.set("manifest.json", `${JSON.stringify(manifest(target), null, 2)}\n`);
+        for (const [fileName, source] of files) {
           this.emitFile({ type: "asset", fileName: `${target}/${fileName}`, source });
         }
-        this.emitFile({
-          type: "asset",
-          fileName: `${target}/manifest.json`,
-          source: `${JSON.stringify(manifest(target), null, 2)}\n`,
-        });
+        // Safari installs from the Xcode app (package-safari.sh), not an archive.
+        if (target !== "safari") {
+          this.emitFile({ type: "asset", fileName: `${target}.zip`, source: zip(files) });
+        }
       }
     },
   };

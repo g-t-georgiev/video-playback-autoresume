@@ -17,7 +17,7 @@ Evidence counts for 1 s. User Activation is recorded next to the verdict, to com
 ## Build and install
 
 ```sh
-bun run build           # dist/userscript/media-probe.user.js, dist/extension/{chromium,firefox,safari}/
+bun run build           # dist/userscript/media-probe.user.js, dist/extension/{chromium,firefox,safari}/, {chromium,firefox}.zip
 bun run package:safari  # macOS with Xcode: dist/safari/Media Intent Probe.app
 ```
 
@@ -26,7 +26,9 @@ Session handlers YouTube registers while loading (media keys would then look `na
 
 - **Extension** (Chrome, Edge, Brave, Opera; Firefox 128+): load `dist/extension/chromium`
   unpacked (`chrome://extensions` › Developer mode › Load unpacked), or in Firefox
-  `about:debugging` › This Firefox › Load Temporary Add-on › `dist/extension/firefox/manifest.json`.
+  `about:debugging` › This Firefox › Load Temporary Add-on › `dist/extension/firefox.zip` (until
+  Firefox restarts; Developer Edition and Nightly can install it for good, unsigned, with
+  `xpinstall.signatures.required` set to `false`).
   Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`.
 - **Safari 18+** (macOS): run `bun run package:safari` on a Mac, or take the `media-probe-safari`
   artifact from CI. Open the app once, enable Safari › Settings › Developer › "Allow unsigned

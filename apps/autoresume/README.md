@@ -27,8 +27,8 @@ Ships in two forms:
 | Distribution            | Output                                    | Browsers                              |
 | ----------------------- | ----------------------------------------- | ------------------------------------- |
 | Brave custom scriptlet  | `dist/scriptlet/user-video-autoresume.js` | Brave                                 |
-| Browser extension (MV3) | `dist/extension/chromium/`                | Chrome, Edge, Brave, Opera (Chromium) |
-|                         | `dist/extension/firefox/`                 | Firefox (Gecko)                       |
+| Browser extension (MV3) | `dist/extension/chromium/` and `.zip`     | Chrome, Edge, Brave, Opera (Chromium) |
+|                         | `dist/extension/firefox/` and `.zip`      | Firefox (Gecko)                       |
 |                         | `dist/extension/safari/`                  | Safari (WebKit)                       |
 
 ## Development
@@ -133,13 +133,17 @@ Safari app). See the [root README](../../README.md).
 
 Open the extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or
 `opera://extensions`), enable **Developer mode**, click **Load unpacked** and pick
-`dist/extension/chromium`.
+`dist/extension/chromium`. `dist/extension/chromium.zip` is the same extension packed, for the
+Chrome Web Store or to share; Chromium browsers only install unpacked folders or store packages.
 
 ### Firefox
 
 Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick
-`dist/extension/firefox/manifest.json`. For a permanent install the package must be signed through
-[addons.mozilla.org](https://addons.mozilla.org/developers/).
+`dist/extension/firefox/manifest.json` (or `dist/extension/firefox.zip`); it stays until Firefox
+restarts. For a permanent install, `dist/extension/firefox.zip` must be signed through
+[addons.mozilla.org](https://addons.mozilla.org/developers/) (upload it as is). Firefox Developer
+Edition and Nightly can install it unsigned from `about:addons` › ⚙ › Install Add-on From File,
+after setting `xpinstall.signatures.required` to `false` in `about:config`.
 
 ### Safari
 
