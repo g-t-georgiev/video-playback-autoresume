@@ -22,6 +22,36 @@ export class RealBrowser {
   readonly #pending = new Map<number, (message: CdpMessage) => void>();
   readonly #eventListeners = new Set<(message: CdpMessage) => void>();
   #nextId = 0;
+  #disconnected = false;
+
+  /** Whether the browser is still there: not closed, crashed or exited. */
+  get connected(): boolean {
+    return !this.#disconnected && this.#process.exitCode === null;
+  }
+
+  /**
+   * Launches a browser and runs `setup` on it. If the browser goes away or stops
+   * answering meanwhile (a freshly started Chromium on CI occasionally drops its
+   * DevTools connection, or never commits its first navigation), it's closed and
+   * started again; any other failure is the test's and is thrown as is.
+   */
+  static async launchWith<T>(
+    options: { extensionDir?: string },
+    setup: (browser: RealBrowser) => Promise<T>,
+    attempts = 3,
+  ): Promise<{ browser: RealBrowser; result: T }> {
+    for (let attempt = 1; ; attempt++) {
+      const browser = await RealBrowser.launch(options);
+      try {
+        return { browser, result: await setup(browser) };
+      } catch (error) {
+        const browserBroken = !browser.connected || error instanceof CommandTimeout;
+        await browser.close();
+        if (!browserBroken || attempt >= attempts) throw error;
+        console.warn(`Browser broke during setup (attempt ${attempt}), relaunching.`, error);
+      }
+    }
+  }
 
   private constructor(process: ChildProcess, profile: string, socket: WebSocket) {
     this.#process = process;
@@ -38,6 +68,7 @@ export class RealBrowser {
     });
     // A command the browser never answers (it closed, or crashed) fails rather than hangs.
     socket.addEventListener("close", () => {
+      this.#disconnected = true;
       for (const resolve of this.#pending.values()) {
         resolve({ error: { message: "The browser closed the DevTools connection." } });
       }
@@ -87,11 +118,27 @@ export class RealBrowser {
     method: string,
     params: Record<string, unknown> = {},
     sessionId?: string,
+    timeoutMs = COMMAND_TIMEOUT_MS,
   ): Promise<T> {
+    // A closed WebSocket drops what it's sent without an error: fail now instead of waiting forever.
+    if (this.#disconnected || this.#socket.readyState !== WebSocket.OPEN) {
+      throw new Error(`${method}: The browser closed the DevTools connection.`);
+    }
     const id = ++this.#nextId;
     const response = new Promise<CdpMessage>((resolve) => this.#pending.set(id, resolve));
     this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
-    const message = await response;
+    // No command takes long; one that doesn't come back fails, naming itself, instead of
+    // running the test into its own timeout with nothing to go by.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        this.#pending.delete(id);
+        resolve(undefined);
+      }, timeoutMs);
+    });
+    const message = await Promise.race([response, timeout]);
+    clearTimeout(timer);
+    if (!message) throw new CommandTimeout(method, timeoutMs);
     if (message.error) throw new Error(`${method}: ${message.error.message}`);
     return message.result as T;
   }
@@ -164,8 +211,12 @@ export class RealPage {
     return page;
   }
 
-  send<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}) {
-    return this.browser.send<T>(method, params, this.sessionId);
+  send<T = Record<string, unknown>>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs?: number,
+  ) {
+    return this.browser.send<T>(method, params, this.sessionId, timeoutMs);
   }
 
   /**
@@ -174,33 +225,49 @@ export class RealPage {
    */
   async route(
     origin: string,
-    serve: (url: URL) => Promise<{ status: number; contentType: string; body: Buffer }>,
+    serve: (request: RoutedRequest) => Promise<RoutedResponse>,
   ): Promise<void> {
     this.browser.onEvent(async (message) => {
       if (message.method !== "Fetch.requestPaused" || message.sessionId !== this.sessionId) return;
       const { requestId, request } = message.params as {
         requestId: string;
-        request: { url: string };
+        request: { url: string; headers: Record<string, string> };
       };
-      const response = await serve(new URL(request.url));
-      await this.send("Fetch.fulfillRequest", {
-        requestId,
-        responseCode: response.status,
-        responseHeaders: [{ name: "Content-Type", value: response.contentType }],
-        body: response.body.toString("base64"),
-      }).catch(() => {});
+      try {
+        const response = await serve({ url: new URL(request.url), headers: request.headers });
+        await this.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: response.status,
+          responseHeaders: Object.entries(response.headers).map(([name, value]) => ({
+            name,
+            value,
+          })),
+          body: response.body.toString("base64"),
+        });
+      } catch (error) {
+        // Never leave a request paused: the page would wait on it forever
+        // (a navigation never commits, a script never runs).
+        console.warn(`Couldn't serve ${request.url}:`, error);
+        await this.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {});
+      }
     });
     await this.send("Fetch.enable", { patterns: [{ urlPattern: `${origin}/*` }] });
   }
 
   /**
    * Navigates and waits for the page to load. A browser that just started
-   * sometimes drops its first navigation (the tab stays on `about:blank`), so
-   * it's sent again then.
+   * sometimes drops its first navigation (the tab stays on `about:blank`) or
+   * never answers it, so it's stopped and sent again then.
    */
   async goto(url: string, attempts = 3): Promise<void> {
     for (let attempt = 1; ; attempt++) {
-      await this.send("Page.navigate", { url });
+      try {
+        await this.send("Page.navigate", { url }, NAVIGATE_TIMEOUT_MS);
+      } catch (error) {
+        if (!(error instanceof CommandTimeout) || attempt >= attempts) throw error;
+        await this.send("Page.stopLoading", {}, 2_000).catch(() => {});
+        continue;
+      }
       try {
         await this.waitFor(
           (url) => document.readyState === "complete" && location.href === url,
@@ -296,6 +363,29 @@ export class RealPage {
       focused: document.hasFocus(),
     }));
   }
+}
+
+const COMMAND_TIMEOUT_MS = 15_000;
+/** A navigation answers once it commits: within a second or two when it works at all. */
+const NAVIGATE_TIMEOUT_MS = 6_000;
+
+/** A DevTools command the browser didn't answer: the browser is stuck, not the page wrong. */
+export class CommandTimeout extends Error {
+  constructor(method: string, timeoutMs: number) {
+    super(`${method}: no answer in ${timeoutMs / 1000} s`);
+    this.name = "CommandTimeout";
+  }
+}
+
+export interface RoutedRequest {
+  url: URL;
+  headers: Record<string, string>;
+}
+
+export interface RoutedResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
 }
 
 export interface CdpMessage {
