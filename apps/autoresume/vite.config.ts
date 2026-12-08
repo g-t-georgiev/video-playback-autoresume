@@ -1,6 +1,7 @@
 import { defineConfig, type UserConfig } from "vite-plus";
-import { extensionPackages } from "./build/extension-plugin";
+import { extensionPackages } from "@vpa/extension-kit";
 import { demoMediaServer } from "./build/demo-media-plugin";
+import { autoresumeManifest, iconMasters } from "./build/manifest";
 import { scriptletDevServer } from "./build/scriptlet-dev-plugin";
 import { contentScriptLib, scriptletLib } from "./build/targets";
 
@@ -23,7 +24,7 @@ export default defineConfig(({ mode }) => ({
   server: { open: process.env.CI ? false : "/demo/" },
   plugins:
     mode === "extension"
-      ? [extensionPackages()]
+      ? [extensionPackages({ manifest: autoresumeManifest, icons: iconMasters })]
       : [scriptletDevServer({ fromDist: scriptletFromDist }), demoMediaServer()],
   build: {
     emptyOutDir: true,

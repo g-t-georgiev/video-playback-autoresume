@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Timings } from "../config";
-import { createFakeVideo, createPlayerDom, showConfirmDialog } from "../test/fake-video";
+import { createFakeVideo, createPlayerDom, showConfirmDialog } from "@vpa/youtube/testing";
 import { AutoResumer } from "./AutoResumer";
 
 /** Lets pending promise callbacks (e.g. after `await video.play()`) run. */

@@ -1,0 +1,15 @@
+{
+  "name": "@vpa/dom",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DOM helpers: waiting for elements, visibility, focus, page activity.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vite-plus": "1.9.0"
+  }
+}

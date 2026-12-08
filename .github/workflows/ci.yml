@@ -47,10 +47,12 @@ jobs:
             range="$BEFORE...HEAD"
           fi
 
-          # The packaging script, the manifest and icons it wraps, and anything
-          # that changes the toolchain or this workflow.
+          # The extension kit (packaging script, manifest, icons), the app's
+          # manifest spec and brand, and anything that changes the toolchain or
+          # this workflow.
           app='apps/autoresume/'
-          pattern="^(${app}scripts/package-safari\.sh|${app}build/(manifest|icons|extension-plugin|targets)\.ts|${app}assets/brand/|(${app})?package\.json|bun\.lock|\.github/workflows/ci\.yml)"
+          kit='packages/extension-kit/'
+          pattern="^(${kit}|${app}build/(manifest|targets)\.ts|${app}assets/brand/|(${app})?package\.json|bun\.lock|\.github/workflows/ci\.yml)"
           # Build anyway if the range can't be diffed (e.g. a force-push).
           if ! changed=$(git diff --name-only "$range"); then
             echo "safari=true" >> "$GITHUB_OUTPUT"

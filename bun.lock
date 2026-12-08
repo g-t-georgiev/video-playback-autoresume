@@ -13,10 +13,50 @@
     "apps/autoresume": {
       "name": "video-playback-autoresume",
       "version": "1.0.0",
+      "dependencies": {
+        "@vpa/dom": "workspace:*",
+        "@vpa/youtube": "workspace:*",
+      },
       "devDependencies": {
         "@playwright/test": "^1.65.2",
-        "@resvg/resvg-js": "^2.6.2",
         "@types/node": "^26.6.11",
+        "@vpa/extension-kit": "workspace:*",
+        "happy-dom": "^21.0.4",
+        "vite-plus": "1.9.0",
+      },
+    },
+    "packages/dom": {
+      "name": "@vpa/dom",
+      "version": "0.0.0",
+      "devDependencies": {
+        "happy-dom": "^21.0.4",
+        "vite-plus": "1.9.0",
+      },
+    },
+    "packages/extension-kit": {
+      "name": "@vpa/extension-kit",
+      "version": "0.0.0",
+      "dependencies": {
+        "@resvg/resvg-js": "^2.6.2",
+      },
+      "devDependencies": {
+        "@types/node": "^26.6.11",
+        "vite-plus": "1.9.0",
+      },
+    },
+    "packages/media-intent": {
+      "name": "@vpa/media-intent",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@vpa/youtube": "workspace:*",
+        "happy-dom": "^21.0.4",
+        "vite-plus": "1.9.0",
+      },
+    },
+    "packages/youtube": {
+      "name": "@vpa/youtube",
+      "version": "0.0.0",
+      "devDependencies": {
         "happy-dom": "^21.0.4",
         "vite-plus": "1.9.0",
       },
@@ -266,7 +306,15 @@
 
     "@voidzero-dev/vite-plus-win32-x64-msvc": ["@voidzero-dev/vite-plus-win32-x64-msvc@1.9.0", "", { "os": "win32", "cpu": "x64" }, "sha512-pYxrBHFPRAyFvcxbX7TexlOfEp0SjK9oQqFp6flVR02VIDFwtseFoV5TqfWLHFYYlFQFZrePQYMpnA22tkVtVA=="],
 
+    "@vpa/dom": ["@vpa/dom@workspace:packages/dom"],
+
+    "@vpa/extension-kit": ["@vpa/extension-kit@workspace:packages/extension-kit"],
+
     "@vpa/lint": ["@vpa/lint@workspace:tooling/lint"],
+
+    "@vpa/media-intent": ["@vpa/media-intent@workspace:packages/media-intent"],
+
+    "@vpa/youtube": ["@vpa/youtube@workspace:packages/youtube"],
 
     "@yuku-toolchain/darwin-arm64": ["@yuku-toolchain/darwin-arm64@0.29.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-/K9IaF2LUmB2czLZcWuq6qKnADbKddhHb5Bsxh2JUExPO+E7lAdRDoN4TwBUuwHMfgashiQcn9eH2DXWCZzRHw=="],
 
