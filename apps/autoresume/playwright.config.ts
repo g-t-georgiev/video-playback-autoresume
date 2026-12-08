@@ -44,6 +44,12 @@ export default defineConfig({
       name: "extension",
       testMatch: "extension.spec.ts",
     },
+    // A real, headed Chromium with Windows' own media controls (e2e/os/): takes
+    // over the screen's focus and presses a system-wide media key, so it only
+    // runs when asked, one test at a time: `bun run test:e2e:os`.
+    ...(process.env.E2E_OS
+      ? [{ name: "os", testMatch: "os/os.spec.ts", timeout: 60_000, retries: 1 }]
+      : []),
   ],
   webServer: {
     // `--open` takes a path (`--open false` opened /false), so disable it the Vite way.

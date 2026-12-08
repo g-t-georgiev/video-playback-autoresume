@@ -111,11 +111,11 @@ own script registers Media Session handlers like YouTube does:
 | Popup (extension)                      | Shows the recordings, sets the scenario                        |
 | Panel (every build)                    | Live state and recordings, scenario, export; own input ignored |
 
-The `media-session` case calls the page's handler the way the browser does on a media key. A real
-media key can't be automated. It goes from the OS to the browser, which then calls the handler.
+The `media-session` case calls the page's handler the way the browser does on a media key.
 Playwright's and DevTools' key events reach the page only as a DOM `keydown`: when tried, no action
-ran and the video didn't pause. So a person still has to check, on real YouTube, that real keys,
-the OS panel and headsets reach the handlers, in the foreground and in the background. Real YouTube
+ran and the video didn't pause. The real OS path is tested in the autoresume app's `os` e2e project
+(`apps/autoresume/e2e/os/`, Windows): Windows' media flyout and the system-wide Play/Pause key do
+reach the page's handler through the OS and the browser, in the foreground and in the background. Real YouTube
 does register them: loaded once in Chromium, its `base.js` set `play`, `pause`, `seekbackward`,
 `seekforward`, `seekto`, `nexttrack` and `previoustrack`, and the probe saw all of them.
 
