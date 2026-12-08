@@ -23,6 +23,9 @@ const PLAY_KEYS: ReadonlySet<string> = new Set([
   "MediaStop",
 ]);
 
+/** The user doing something on the page: what opens other confirm dialogs. Not `click`, which the resumer sends itself. */
+const USER_ACTION_EVENTS = ["pointerdown", "keydown"] as const;
+
 /**
  * A pause while the page is in the background is:
  * - `waiting` for the prompt,
@@ -321,10 +324,25 @@ export class AutoResumer {
     }
   }
 
-  #findConfirmButton(): Promise<HTMLButtonElement | null> {
-    return findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
-      timeout: Timings.confirmButtonTimeoutMs,
-      match: isPromptOpen,
-    });
+  /**
+   * Short lookup for the prompt, which is already open or about to render.
+   * It stops at the user's first key or pointer press: a confirm dialog that
+   * opens after that is theirs (e.g. "Unsubscribe?", which shares the
+   * prompt's structure), never to be confirmed for them.
+   */
+  async #findConfirmButton(): Promise<HTMLButtonElement | null> {
+    const userActed = new AbortController();
+    const onInput = () => userActed.abort();
+
+    for (const type of USER_ACTION_EVENTS) window.addEventListener(type, onInput, CAPTURE);
+    try {
+      return await findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
+        timeout: Timings.confirmButtonTimeoutMs,
+        match: isPromptOpen,
+        signal: userActed.signal,
+      });
+    } finally {
+      for (const type of USER_ACTION_EVENTS) window.removeEventListener(type, onInput, CAPTURE);
+    }
   }
 }
