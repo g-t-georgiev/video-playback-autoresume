@@ -104,8 +104,8 @@ the OS panel and headsets reach the handlers, in the foreground and in the backg
 does register them: loaded once in Chromium, its `base.js` set `play`, `pause`, `seekbackward`,
 `seekforward`, `seekto`, `nexttrack` and `previoustrack`, and the probe saw all of them.
 
-Playwright's WebKit on Windows has neither the Media Session API nor media playback, so there the
-tests mock both (`e2e/youtube.ts`). The mocks are installed before the probe starts, as the
+Playwright's WebKit can't play media in these tests (`play()` never settles, on Windows or on Linux
+CI), and on Windows it has no Media Session API, so the tests mock them (`e2e/youtube.ts`). The mocks are installed before the probe starts, as the
 browser's own APIs would be.
 Earlier checks also showed that `userActivation.isActive` stays true for ~5 s after any input in
 Chromium and WebKit, so on its own it can't tell a YouTube pause shortly after a click from the

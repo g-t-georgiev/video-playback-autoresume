@@ -81,14 +81,13 @@ export function mediaSessionShim(): void {
 }
 
 /**
- * Init script, to run before the probe, for browser builds that can't play
- * media at all (Playwright's WebKit on Windows: no WebAudio, and `play()` never
- * settles). `play()`/`pause()` flip `paused` and fire the events like a real
- * element; the probe wraps these methods and listens to the events as usual.
+ * Init script, to run before the probe, for Playwright's WebKit, which can't
+ * play media in these tests: `play()` never settles, on Windows (no WebAudio
+ * either) or on Linux CI. `play()`/`pause()` flip `paused` and fire the events
+ * like a real element; the probe wraps these methods and listens to the events
+ * as usual.
  */
 export function mediaPlaybackShim(): void {
-  if ("AudioContext" in window || "webkitAudioContext" in window) return;
-
   const proto = HTMLMediaElement.prototype;
   const paused = new WeakMap<HTMLMediaElement, boolean>();
   const set = (media: HTMLMediaElement, value: boolean, type: string) => {

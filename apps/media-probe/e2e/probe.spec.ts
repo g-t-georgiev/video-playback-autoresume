@@ -35,7 +35,9 @@ const test = base.extend<{ context: BrowserContext; page: Page }>({
     if (testInfo.project.name.startsWith("userscript")) {
       // Before the probe, like the browser's own APIs would be.
       await context.addInitScript(mediaSessionShim);
-      await context.addInitScript(mediaPlaybackShim);
+      if (testInfo.project.use.browserName === "webkit") {
+        await context.addInitScript(mediaPlaybackShim);
+      }
       await context.addInitScript(readFileSync(dist("userscript/media-probe.user.js"), "utf8"));
     }
     await serveYouTube(context);
