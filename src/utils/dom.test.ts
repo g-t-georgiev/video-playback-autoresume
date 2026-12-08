@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { blurActiveElement, findElement, isActiveElement, whenReady } from "./dom";
+import { blurActiveElement, findElement, isActiveElement, isPageActive, whenReady } from "./dom";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -46,6 +46,53 @@ describe("findElement", () => {
 
     await expect(promise).resolves.toBeNull();
     expect(disconnect).toHaveBeenCalled();
+  });
+
+  it("resolves null once aborted and stops watching", async () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const controller = new AbortController();
+    const promise = findElement("p", { signal: controller.signal });
+
+    controller.abort();
+
+    await expect(promise).resolves.toBeNull();
+    expect(disconnect).toHaveBeenCalled();
+  });
+
+  it("resolves null right away when already aborted", async () => {
+    document.body.append(document.createElement("p"));
+
+    await expect(findElement("p", { signal: AbortSignal.abort() })).resolves.toBeNull();
+  });
+});
+
+describe("isPageActive", () => {
+  afterEach(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+
+  const setVisibility = (value: DocumentVisibilityState) =>
+    Object.defineProperty(document, "visibilityState", { value, configurable: true });
+
+  it("is true when the tab is shown and its window focused", () => {
+    setVisibility("visible");
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+
+    expect(isPageActive()).toBe(true);
+  });
+
+  it("is false in a background tab or a minimized window", () => {
+    setVisibility("hidden");
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+
+    expect(isPageActive()).toBe(false);
+  });
+
+  it("is false when another window has focus", () => {
+    setVisibility("visible");
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+
+    expect(isPageActive()).toBe(false);
   });
 });
 

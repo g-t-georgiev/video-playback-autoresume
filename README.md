@@ -13,6 +13,11 @@ It works whatever language YouTube is in.
 - An on/off button sits in the player's control bar, so it is also reachable in fullscreen
   (_Button in player_).
 
+In the background (another tab, a minimized window, or another window focused) it only resumes a
+pause when the prompt shows up, since it can't tell who paused otherwise: a pause by media keys or
+the OS media controls stays paused. If the browser refuses to play in the background, it resumes
+as soon as you return to the tab.
+
 Settings (on/off, collapsed, options and the pane's position) are saved and shared by all YouTube
 tabs: in extension storage for the extension, in the site's `localStorage` for the scriptlet (or in
 memory if neither is available).
@@ -74,6 +79,10 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
 - **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
   a user pause, swap the `<video>` element (like YouTube navigation), or play.
 - **Timers**: run any case after N seconds, once or repeating, with a live countdown.
+- **Background tab**: emulate a hidden, unfocused tab (optionally refusing `play()`, like a strict
+  autoplay policy) for the scriptlet. Or start a timer and really switch tabs, minimize the window
+  or focus another one; the log records visibility and focus changes. The extension runs in an
+  isolated world and only sees real switches.
 - **User pauses**: click the video or ▶/❚❚, or press <kbd>Space</kbd> on the focused player. The
   widget should leave these alone.
 - **State and event log**: counters for pauses, prompts, auto-resumes and widget confirmations,

@@ -1,5 +1,5 @@
 import { Selectors, Timings } from "../config";
-import { blurActiveElement, findElement, isActiveElement } from "../utils/dom";
+import { blurActiveElement, findElement, isActiveElement, isPageActive } from "../utils/dom";
 
 export interface AutoResumerOptions {
   /** Called each time playback is resumed automatically. */
@@ -8,6 +8,14 @@ export interface AutoResumerOptions {
 
 /** Capture phase: media events don't bubble, and the page may stop propagation of its shortcuts. */
 const CAPTURE = { capture: true } as const;
+
+/**
+ * A pause while the page is in the background is:
+ * - `waiting` for the prompt,
+ * - `blocked` after confirming it, the browser having refused to play in the background,
+ * - `returning`, being resumed now that the page is back.
+ */
+type BackgroundPause = "waiting" | "blocked" | "returning";
 
 /** Whether `video` is a player's main video, not a muted thumbnail preview. */
 export function isPlayerVideo(target: EventTarget | null): target is HTMLVideoElement {
@@ -26,6 +34,12 @@ export function isPlayerVideo(target: EventTarget | null): target is HTMLVideoEl
  * Listens for `pause`/`play` on the document in the capture phase, so every
  * video is covered, including the ones YouTube swaps in on navigation, with no
  * need to watch the DOM.
+ *
+ * While the page is in the background (another tab, minimized, or another
+ * window focused), focus and input can't tell who paused: focus left on the
+ * player is stale, and media keys pause without any DOM event. So there it only
+ * resumes when the prompt shows up, and retries once the page is back if the
+ * browser refused to play in the background.
  */
 export class AutoResumer {
   #video: HTMLVideoElement | null = null;
@@ -36,6 +50,10 @@ export class AutoResumer {
   #lastPlayerClickAt = -Infinity;
   /** Set while the resumer clicks the dialog itself, so that click isn't taken for the user's. */
   #confirming = false;
+  /** Progress of a pause that happened while the page was in the background. */
+  #background: BackgroundPause | null = null;
+  /** Aborts the background wait for the prompt. */
+  #promptWait: AbortController | undefined;
 
   constructor(private readonly options: AutoResumerOptions = {}) {}
 
@@ -56,6 +74,8 @@ export class AutoResumer {
 
     document.addEventListener("pause", this.#onPause, CAPTURE);
     document.addEventListener("play", this.#onPlay, CAPTURE);
+    document.addEventListener("visibilitychange", this.#onPageActivity);
+    window.addEventListener("focus", this.#onPageActivity);
     window.addEventListener("keydown", this.#onKeyDown, CAPTURE);
     window.addEventListener("click", this.#onClick, CAPTURE);
 
@@ -78,8 +98,11 @@ export class AutoResumer {
   stop(): void {
     this.#running = false;
     clearTimeout(this.#resumeTimer);
+    this.#endBackgroundPause();
     document.removeEventListener("pause", this.#onPause, CAPTURE);
     document.removeEventListener("play", this.#onPlay, CAPTURE);
+    document.removeEventListener("visibilitychange", this.#onPageActivity);
+    window.removeEventListener("focus", this.#onPageActivity);
     window.removeEventListener("keydown", this.#onKeyDown, CAPTURE);
     window.removeEventListener("click", this.#onClick, CAPTURE);
   }
@@ -107,6 +130,15 @@ export class AutoResumer {
     if (!isPlayerVideo(video)) return;
 
     this.#video = video;
+    this.#endBackgroundPause();
+
+    if (!isPageActive()) {
+      clearTimeout(this.#resumeTimer);
+      this.#userPaused = false;
+      this.#resetUserInput();
+      void this.#resumeOnPrompt(video);
+      return;
+    }
 
     // A pause is user-initiated when focus is on the player itself, or when it
     // immediately follows a click inside the player or a Space key press.
@@ -138,13 +170,40 @@ export class AutoResumer {
 
     this.#video = event.target;
     this.#userPaused = false;
+    this.#endBackgroundPause();
     this.#resetUserInput();
     blurActiveElement();
+  };
+
+  /** The page is back (tab shown or window focused): finish resuming a background pause. */
+  #onPageActivity = (): void => {
+    const state = this.#background;
+    const video = this.#video;
+
+    if ((state !== "waiting" && state !== "blocked") || !isPageActive()) return;
+
+    if (!video?.paused) {
+      this.#endBackgroundPause();
+      return;
+    }
+
+    // Swap the background wait for a short lookup: YouTube may only render
+    // the prompt now, as hidden tabs don't render.
+    this.#promptWait?.abort();
+    this.#promptWait = undefined;
+    this.#background = "returning";
+    void this.#resumeOnReturn(video, state === "blocked");
   };
 
   #resetUserInput(): void {
     this.#lastSpaceKeyAt = -Infinity;
     this.#lastPlayerClickAt = -Infinity;
+  }
+
+  #endBackgroundPause(): void {
+    this.#promptWait?.abort();
+    this.#promptWait = undefined;
+    this.#background = null;
   }
 
   #resume = async (): Promise<void> => {
@@ -164,6 +223,68 @@ export class AutoResumer {
       console.warn("Couldn't resume video playback.\n", error);
     }
   };
+
+  /**
+   * Background pause: wait, for as long as the video stays paused, for the
+   * prompt. Without one (e.g. a media key), the pause is left alone.
+   */
+  async #resumeOnPrompt(video: HTMLVideoElement): Promise<void> {
+    const wait = new AbortController();
+    this.#promptWait = wait;
+    this.#background = "waiting";
+
+    const confirmButton = await findElement<HTMLButtonElement>(Selectors.ConfirmButton, {
+      visible: true,
+      signal: wait.signal,
+    });
+
+    if (!confirmButton || wait.signal.aborted || !this.#running) return;
+
+    this.#promptWait = undefined;
+    this.#confirm(confirmButton);
+    await this.#playAfterPrompt(video);
+  }
+
+  /** The page is back while a background pause is still paused. */
+  async #resumeOnReturn(video: HTMLVideoElement, confirmed: boolean): Promise<void> {
+    if (!confirmed) {
+      const confirmButton = await this.#findConfirmButton();
+
+      // The user may have played, or paused again, meanwhile.
+      if (this.#background !== "returning" || !this.#running) return;
+
+      // No prompt: someone paused on purpose, e.g. with a media key.
+      if (!confirmButton) {
+        this.#endBackgroundPause();
+        return;
+      }
+
+      this.#confirm(confirmButton);
+    }
+
+    await this.#playAfterPrompt(video);
+  }
+
+  /**
+   * Plays after the prompt was confirmed (YouTube usually resumes by itself).
+   * A browser may refuse to play in a background tab: that's retried once the
+   * page is back.
+   */
+  async #playAfterPrompt(video: HTMLVideoElement): Promise<void> {
+    const returning = this.#background === "returning";
+
+    try {
+      if (video.paused) await video.play();
+    } catch (error) {
+      console.warn("Couldn't resume video playback.\n", error);
+      // `play` or another pause may have settled the pause meanwhile.
+      if (this.#background !== null) this.#background = returning ? null : "blocked";
+      return;
+    }
+
+    this.#endBackgroundPause();
+    if (this.#running) this.options.onResume?.(new Date());
+  }
 
   #confirm(button: HTMLButtonElement): void {
     this.#confirming = true;
