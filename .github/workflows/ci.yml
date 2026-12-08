@@ -124,13 +124,19 @@ jobs:
         working-directory: apps/autoresume
         run: bunx playwright install --with-deps chromium webkit
       # System libraries aren't in the cache. apt can hang on a slow mirror (once for 15 min):
-      # give each try 3 minutes and retry, rather than wait for the job's timeout.
+      # give each try 3 minutes and retry, rather than wait for the job's timeout. The timeout
+      # stops bunx but not the apt-get it ran as root, which keeps the dpkg lock: end it and
+      # finish any half-done install before the next try.
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: apps/autoresume
         run: |
           for attempt in 1 2 3; do
             timeout 180 bunx playwright install-deps chromium webkit && exit 0
             echo "::warning::install-deps attempt $attempt failed or timed out, retrying"
+            sudo pkill -KILL -x apt-get || true
+            sudo pkill -KILL -x dpkg || true
+            sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock
+            sudo dpkg --configure -a || true
           done
           exit 1
       - run: bun run test:e2e
