@@ -90,6 +90,30 @@ describe("AutoResumer", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it("doesn't replay a video that reached its end", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+
+    video.finish();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+    expect(video.play).not.toHaveBeenCalled();
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  it("still resumes a later pause once the ended video is played again", async () => {
+    const { video } = createPlayerDom();
+    await resumer.start();
+    video.finish();
+    await video.play();
+
+    video.pause();
+    await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+
+    expect(video.play).toHaveBeenCalledTimes(2);
+    expect(video.paused).toBe(false);
+  });
+
   it("leaves thumbnail previews alone", async () => {
     createPlayerDom();
     await resumer.start();

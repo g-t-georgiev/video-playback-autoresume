@@ -148,6 +148,14 @@ export class AutoResumer {
     this.#video = video;
     this.#endBackgroundPause();
 
+    // The video reached its end: browsers fire `pause` before `ended`, with
+    // `ended` already true. Resuming would replay it from the start.
+    if (video.ended) {
+      clearTimeout(this.#resumeTimer);
+      this.#resetUserInput();
+      return;
+    }
+
     if (!isPageActive()) {
       clearTimeout(this.#resumeTimer);
       this.#userPaused = false;
@@ -226,7 +234,7 @@ export class AutoResumer {
   #resume = async (): Promise<void> => {
     const video = this.#video;
 
-    if (!this.#running || !video?.paused || this.#userPaused) return;
+    if (!this.#running || !video?.paused || video.ended || this.#userPaused) return;
 
     try {
       await video.play();
