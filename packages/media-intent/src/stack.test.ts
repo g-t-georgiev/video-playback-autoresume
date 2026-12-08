@@ -93,6 +93,30 @@ describe("classifyStack", () => {
     );
   });
 
+  it("attributes Playwright's evaluate() in WebKit, whose frames have no location", () => {
+    // As captured in Playwright's WebKit: the page's function, then the evaluate() frames.
+    const viaPage = ["mediaIntentPause@", "pageCapture@about:blank:2:63", "@", "evaluate@", "@"];
+    const direct = ["mediaIntentPause@", "eval code@", "eval@[native code]", "evaluate@", "@"];
+
+    expect(classifyStack(viaPage.join("\n")).origin).toBe("console");
+    expect(classifyStack(direct.join("\n")).origin).toBe("console");
+  });
+
+  it("attributes a WebKit timer the page set to page script", () => {
+    // An anonymous timer callback has an empty name, but a location.
+    const frames = ["mediaIntentPause@", `pauseVideo@${BASE_JS}:2:63`, `@${BASE_JS}:3:70`];
+
+    expect(classifyStack(frames.join("\n")).origin).toBe("page-script");
+  });
+
+  it("attributes a URL-less frame inside page script to the page", () => {
+    // Page code calling eval(): the outermost frame, the page's, decides.
+    const frames = ["mediaIntentPause@", "eval code@", "eval@[native code]", `run@${BASE_JS}:1:2`];
+    const site = classifyStack(frames.join("\n"));
+
+    expect(site.origin).toBe("page-script");
+  });
+
   it("is unknown without any frame to go by", () => {
     expect(classifyStack(undefined)).toEqual({ origin: "unknown", frames: [], scripts: [] });
   });
