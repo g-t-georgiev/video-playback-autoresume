@@ -1,0 +1,13 @@
+{
+  "name": "@vpa/release",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Release tooling: version bump, changelog from Conventional Commits, release notes.",
+  "type": "module",
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "vite-plus": "1.9.0"
+  }
+}

@@ -219,3 +219,63 @@ jobs:
           name: media-probe-safari
           retention-days: 14
           path: apps/media-probe/dist/safari/media-probe-safari.zip
+
+  # On main, once everything above passed: if apps/autoresume/package.json has a
+  # version that isn't tagged yet (`bun run release` bumped it on dev), tag it and
+  # publish a GitHub Release with its CHANGELOG.md notes and the builds above.
+  # Any other push to main finds the version tagged and does nothing.
+  release:
+    name: Release
+    needs: [checks, e2e, e2e-os, safari]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./apps/autoresume/package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released: nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: release/dist
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: safari-app
+          path: release/safari
+      - if: steps.version.outputs.new == 'true'
+        name: Publish v${{ steps.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bun tooling/release/release.ts notes "$VERSION" > release/notes.md
+          name="video-playback-autoresume-v$VERSION"
+          mkdir release/assets
+          cp release/dist/scriptlet/user-video-autoresume.js release/assets/user-video-autoresume.js
+          cp release/dist/extension/chromium.zip "release/assets/$name-chromium.zip"
+          cp release/dist/extension/firefox.zip "release/assets/$name-firefox.zip"
+          cp release/safari/video-playback-autoresume-safari.zip "release/assets/$name-safari.zip"
+          gh release create "v$VERSION" release/assets/* \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file release/notes.md
