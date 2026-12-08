@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite-plus/client", "node"]
+  },
+  "include": ["src", "build", "demo", "e2e", "scripts", "vite.config.ts", "playwright.config.ts"]
+}
