@@ -80,8 +80,8 @@ Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments 
 
 ### Tests
 
-- **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, DOM helpers, `AutoResumer`
-  with a fake `<video>` and fake timers, app wiring and manifest generation.
+- **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, `AutoResumer` with a fake
+  `<video>` and fake timers, app wiring, the manifest spec and the dev plugins.
 - **E2E** (`e2e/`, Playwright):
   - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
   - `scriptlet-scrollbars` project: the drag tests in Chromium with classic scrollbars shown,
@@ -102,17 +102,20 @@ src/
                 SettingsMenu), Toast, PlayerButton
   storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
   core/         AutoResumer: watches the <video> element and resumes playback
-  utils/        DOM and time helpers
+  utils/        Time formatting
   entries/      Build entries: scriptlet.ts and content-script.ts
-  test/         Unit test helpers (fake <video>, player DOM)
   settings.ts   Typed, validated settings (enabled, position) on top of a store
   app.ts        Wires the UI to the AutoResumer and the saved settings
   bootstrap.ts  Host guard + start after page load
-build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
+build/          Build targets, the extension's manifest spec, Vite plugins (dev IIFE, demo media)
 demo/           Demo page: fake player, case controls, timers, event log
 assets/brand/   Icon SVG masters and palette (PNGs are rendered at build time)
 e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
 ```
+
+Shared code comes from the workspace packages: `@vpa/dom` (DOM helpers), `@vpa/youtube`
+(selectors, player videos, test fakes) and `@vpa/extension-kit` (manifests, icons, packaging,
+Safari app). See the [root README](../../README.md).
 
 ## Installing
 

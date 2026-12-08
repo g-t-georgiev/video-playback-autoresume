@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { blurActiveElement, findElement, isActiveElement, isPageActive, whenReady } from "./dom";
+import { blurActiveElement, findElement, isActiveElement, isPageActive, whenReady } from "./index";
 
 afterEach(() => {
   document.body.replaceChildren();

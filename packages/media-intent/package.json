@@ -1,0 +1,16 @@
+{
+  "name": "@vpa/media-intent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tells who plays and pauses media: media keys and OS controls (Media Session), user input (User Activation), page code or the console.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@vpa/youtube": "workspace:*",
+    "happy-dom": "^21.0.4",
+    "vite-plus": "1.9.0"
+  }
+}

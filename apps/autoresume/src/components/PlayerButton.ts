@@ -1,4 +1,4 @@
-import { Selectors } from "../config";
+import { Selectors } from "@vpa/youtube";
 import { formatClock } from "../utils/time";
 import { createElement, type Component } from "./Component";
 import { brandIcon } from "./icons";

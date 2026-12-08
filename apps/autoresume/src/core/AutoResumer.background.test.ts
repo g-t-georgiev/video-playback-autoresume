@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Timings } from "../config";
-import { createPlayerDom, showConfirmDialog } from "../test/fake-video";
+import { createPlayerDom, showConfirmDialog } from "@vpa/youtube/testing";
 import { AutoResumer } from "./AutoResumer";
 
 type PageState = "active" | "hidden" | "unfocused";

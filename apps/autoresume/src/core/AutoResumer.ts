@@ -1,5 +1,6 @@
-import { Selectors, Timings } from "../config";
-import { blurActiveElement, findElement, isActiveElement, isPageActive } from "../utils/dom";
+import { blurActiveElement, findElement, isActiveElement, isPageActive } from "@vpa/dom";
+import { isPlayerVideo, Selectors } from "@vpa/youtube";
+import { Timings } from "../config";
 
 export interface AutoResumerOptions {
   /** Called each time playback is resumed automatically. */
@@ -16,15 +17,6 @@ const CAPTURE = { capture: true } as const;
  * - `returning`, being resumed now that the page is back.
  */
 type BackgroundPause = "waiting" | "blocked" | "returning";
-
-/** Whether `video` is a player's main video, not a muted thumbnail preview. */
-export function isPlayerVideo(target: EventTarget | null): target is HTMLVideoElement {
-  return (
-    target instanceof HTMLVideoElement &&
-    target.closest(Selectors.PlayerWrapper) !== null &&
-    target.closest(Selectors.InlinePreview) === null
-  );
-}
 
 /**
  * Resumes playback whenever a player's `<video>` is paused by something other

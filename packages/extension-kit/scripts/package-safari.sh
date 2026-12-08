@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
-# Wraps dist/extension/safari in a macOS app with Xcode, which is the only way
-# to run a Safari Web Extension. Needs macOS with Xcode (used locally and in CI).
+# Wraps an extension built for Safari in a macOS app with Xcode, which is the
+# only way to run a Safari Web Extension. Needs macOS with Xcode (used locally
+# and in CI). Run it from the extension's package directory:
 #
-# Output: dist/safari/Video Playback Autoresume.app (ad-hoc signed, for local use).
+#   package-safari.sh <app name> <bundle id> [extension dir]
+#
+# The extension dir defaults to dist/extension/safari, built with
+# `bun run build:extension` when missing.
+#
+# Output: dist/safari/<app name>.app (ad-hoc signed, for local use).
 # To load it: open the app once, then in Safari enable Settings > Developer >
 # "Allow unsigned extensions" and turn the extension on in Settings > Extensions.
 set -euo pipefail
 
-APP_NAME="Video Playback Autoresume"
-BUNDLE_ID="io.github.g-t-georgiev.video-playback-autoresume"
-EXTENSION_DIR="dist/extension/safari"
+if [[ $# -lt 2 ]]; then
+  echo "Usage: $0 <app name> <bundle id> [extension dir]" >&2
+  exit 2
+fi
+
+APP_NAME="$1"
+BUNDLE_ID="$2"
+EXTENSION_DIR="${3:-dist/extension/safari}"
 PROJECT_DIR="dist/safari-xcode"
 OUT_DIR="dist/safari"
 BUILD_LOG="$PROJECT_DIR/xcodebuild.log"

@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { ICON_SIZES, iconPath, manifestIcons, renderIcons } from "./icons";
-import { createManifest, extensionTargets } from "./manifest";
+import { ICON_SIZES, iconPath, manifestIcons, renderIcons } from "./icons.ts";
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const fixture = fileURLToPath(new URL("fixtures/icon.svg", import.meta.url));
 
 /** Reads width/height from the PNG IHDR chunk. */
 function pngSize(png: Uint8Array): { width: number; height: number } {
@@ -12,7 +13,7 @@ function pngSize(png: Uint8Array): { width: number; height: number } {
 }
 
 describe("renderIcons", () => {
-  const icons = renderIcons();
+  const icons = renderIcons({ small: fixture, large: fixture });
 
   it.each(ICON_SIZES)("renders a %ipx square PNG", (size) => {
     const png = icons.get(size)!;
@@ -22,7 +23,7 @@ describe("renderIcons", () => {
   });
 });
 
-describe("manifest icons", () => {
+describe("manifestIcons", () => {
   it("maps every size to its PNG path", () => {
     expect(manifestIcons()).toEqual({
       "16": "icons/icon-16.png",
@@ -30,10 +31,6 @@ describe("manifest icons", () => {
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png",
     });
-  });
-
-  it.each(extensionTargets)("are declared in the %s manifest", (target) => {
-    expect(createManifest(target).icons).toEqual(manifestIcons());
     expect(iconPath(128)).toBe("icons/icon-128.png");
   });
 });

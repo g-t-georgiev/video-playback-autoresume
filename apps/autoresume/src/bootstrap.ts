@@ -1,6 +1,6 @@
 import { createApp, type App } from "./app";
 import { isSupportedHost } from "./config";
-import { whenReady } from "./utils/dom";
+import { whenReady } from "@vpa/dom";
 
 /** Whether the script runs in the top-level page rather than in a frame. */
 export function isTopFrame(): boolean {

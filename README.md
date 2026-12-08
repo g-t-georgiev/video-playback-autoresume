@@ -8,10 +8,14 @@ as a Brave scriptlet or a browser extension for Chromium browsers, Firefox and S
 This repository is a [Bun workspace](https://bun.sh/docs/install/workspaces) driven by
 [Vite+](https://viteplus.dev) (`vp`):
 
-| Package                               | What it is                                                        |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| [`apps/autoresume`](apps/autoresume/) | The script: Brave scriptlet and MV3 extensions, demo page, tests  |
-| [`tooling/lint`](tooling/lint/)       | Custom Oxlint rules for this repository (`project/double-quotes`) |
+| Package                                             | What it is                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`apps/autoresume`](apps/autoresume/)               | The script: Brave scriptlet and MV3 extensions, demo page, tests             |
+| [`packages/dom`](packages/dom/)                     | DOM helpers: waiting for elements, visibility, focus, page activity          |
+| [`packages/youtube`](packages/youtube/)             | YouTube knowledge: selectors, player videos, hosts, DOM fakes for tests      |
+| [`packages/media-intent`](packages/media-intent/)   | Tells who plays and pauses media: media keys, user input, page code, console |
+| [`packages/extension-kit`](packages/extension-kit/) | MV3 manifests, icons and packages per browser, and the Safari app            |
+| [`tooling/lint`](tooling/lint/)                     | Custom Oxlint rules for this repository (`project/double-quotes`)            |
 
 ## Development
 

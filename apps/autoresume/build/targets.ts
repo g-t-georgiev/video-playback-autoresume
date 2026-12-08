@@ -1,4 +1,5 @@
 import type { LibraryOptions } from "vite-plus";
+import { CONTENT_SCRIPT_FILE } from "./manifest";
 
 /** Global name Vite requires for IIFE libraries. The entries export nothing, so it stays unused. */
 const IIFE_NAME = "VideoPlaybackAutoresume";
@@ -19,5 +20,5 @@ export const contentScriptLib: LibraryOptions = {
   entry: "src/entries/content-script.ts",
   formats: ["iife"],
   name: IIFE_NAME,
-  fileName: () => "content.js",
+  fileName: () => CONTENT_SCRIPT_FILE,
 };

@@ -4,7 +4,7 @@ import { bootstrap } from "./bootstrap";
 import { HOST_ID } from "./components/StatusPane";
 import { Timings } from "./config";
 import { MemoryStore, type ChangeListener } from "./storage";
-import { createPlayerDom } from "./test/fake-video";
+import { createPlayerDom } from "@vpa/youtube/testing";
 
 const widget = <E extends Element>(selector: string) =>
   document.getElementById(HOST_ID)?.shadowRoot?.querySelector<E>(selector) ?? null;
