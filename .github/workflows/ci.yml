@@ -7,6 +7,7 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
+# A newer push to the same branch or PR supersedes the run in progress.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,14 +16,23 @@ permissions:
   contents: read
 
 jobs:
-  # macOS runners are scarce (jobs often queue for minutes) and bill 10x Linux
-  # minutes, so the Safari app is only built when it can have changed: for
-  # releases (main), on demand, and for PRs into dev that touch its inputs.
+  # Decides which jobs this change needs. The repository is private, so every job
+  # spends the account's Actions minutes, and Windows bills 2x and macOS 10x Linux.
+  #
+  # - code: anything but docs and agent notes. Docs-only changes run nothing else.
+  # - os: inputs of the real-OS e2e suite (the script, its packages, the suite).
+  # - safari: inputs of the Safari app (the extension kit, manifests, icons).
+  #
+  # Releases (main), PRs into main and manual runs get everything. A push to dev
+  # is a PR that was just merged, so it skips the Windows and macOS jobs the PR
+  # already ran on the same code.
   changes:
-    name: Detect Safari-relevant changes
+    name: Detect changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      code: ${{ steps.filter.outputs.code }}
+      os: ${{ steps.filter.outputs.os }}
       safari: ${{ steps.filter.outputs.safari }}
     steps:
       - uses: actions/checkout@v4
@@ -36,9 +46,12 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT" == "workflow_dispatch" || "$REF" == "refs/heads/main" || "$BASE_REF" == "main" ]]; then
-            echo "safari=true" >> "$GITHUB_OUTPUT"
+          all() {
+            printf "code=true\nos=true\nsafari=true\n" >> "$GITHUB_OUTPUT"
             exit 0
+          }
+          if [[ "$EVENT" == "workflow_dispatch" || "$REF" == "refs/heads/main" || "$BASE_REF" == "main" ]]; then
+            all
           fi
 
           if [[ "$EVENT" == "pull_request" ]]; then
@@ -46,57 +59,65 @@ jobs:
           else
             range="$BEFORE...HEAD"
           fi
+          # Run everything if the range can't be diffed (e.g. a force-push).
+          changed=$(git diff --name-only "$range") || all
 
-          # The packaging script, the manifest and icons it wraps, and anything
-          # that changes the toolchain or this workflow.
-          pattern='^(scripts/package-safari\.sh|build/(manifest|icons|extension-plugin|targets)\.ts|assets/brand/|package\.json|bun\.lock|\.github/workflows/ci\.yml)'
-          # Build anyway if the range can't be diffed (e.g. a force-push).
-          if ! changed=$(git diff --name-only "$range"); then
-            echo "safari=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if grep -qE "$pattern" <<<"$changed"; then
-            echo "safari=true" >> "$GITHUB_OUTPUT"
+          app='apps/autoresume/'
+          probe='apps/media-probe/'
+          kit='packages/extension-kit/'
+          toolchain='package\.json|bun\.lock|tsconfig\.base\.json|vite\.config\.ts|\.github/(workflows/ci\.yml|actions/)'
+          docs='(^|/)[^/]*\.md$|^\.(agent|claude|vscode)/|^LICENSE'
+          os="^(${app}(src|build|demo|scripts|e2e/os)/|${app}[^/]*\.(json|ts)$|packages/[^/]+/(src/|scripts/|package\.json)|${toolchain})"
+          safari="^(${kit}|${app}build/(manifest|targets)\.ts|${app}assets/brand/|${probe}build/targets\.ts|${probe}assets/|(${app}|${probe})?package\.json|bun\.lock|\.github/(workflows/ci\.yml|actions/))"
+
+          matches() { grep -vE "$docs" <<<"$changed" | grep -qE "$1"; }
+          echo "code=$(matches . && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" == "push" ]]; then
+            printf "os=false\nsafari=false\n" >> "$GITHUB_OUTPUT"
           else
-            echo "safari=false" >> "$GITHUB_OUTPUT"
+            echo "os=$(matches "$os" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "safari=$(matches "$safari" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           fi
+          echo "Changed files:"; sed 's/^/  /' <<<"$changed"
+          cat "$GITHUB_OUTPUT"
 
   checks:
     name: Check, unit test, build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: bun run check
       - run: bun run test
       - run: bun run build
       - uses: actions/upload-artifact@v4
         with:
           name: dist
+          retention-days: 14
           path: |
-            dist/scriptlet
-            dist/extension
+            apps/autoresume/dist/scriptlet
+            apps/autoresume/dist/extension
+      # Research tool, not released: kept apart from the script's builds.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-probe
+          retention-days: 14
+          path: |
+            apps/media-probe/dist/userscript
+            apps/media-probe/dist/extension
 
   e2e:
     name: E2E (Chromium, WebKit, extension)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # Browsers are versioned with @playwright/test, so the lockfile is the cache key.
       - id: playwright-cache
         uses: actions/cache@v4
@@ -104,45 +125,157 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        # Bun links each workspace package's binaries in that package.
+        working-directory: apps/autoresume
         run: bunx playwright install --with-deps chromium webkit
-      # System libraries aren't in the cache.
+      # System libraries aren't in the cache. apt can hang on a slow mirror (once for 15 min):
+      # give each try 3 minutes and retry, rather than wait for the job's timeout.
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: bunx playwright install-deps chromium webkit
+        working-directory: apps/autoresume
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 bunx playwright install-deps chromium webkit && exit 0
+            echo "::warning::install-deps attempt $attempt failed or timed out, retrying"
+          done
+          exit 1
       - run: bun run test:e2e
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report
+          retention-days: 7
+          path: |
+            apps/autoresume/playwright-report
+            apps/media-probe/playwright-report
+          if-no-files-found: ignore
+
+  e2e-os:
+    # The real thing: a headed Chromium, really hidden/minimized/unfocused, with
+    # Windows' own media controls (media flyout, Play/Pause key) going through the
+    # OS and the browser to the page. See apps/autoresume/e2e/os/.
+    # Waits for the checks, so a lint or unit-test failure doesn't spend Windows minutes.
+    name: E2E (Windows media controls)
+    needs: [changes, checks]
+    if: needs.changes.outputs.os == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('bun.lock') }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: apps/autoresume
+        run: bunx playwright install chromium
+      - working-directory: apps/autoresume
+        run: bun run test:e2e:os
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-os
+          retention-days: 7
+          path: apps/autoresume/playwright-report
+          if-no-files-found: ignore
 
   safari:
     name: Safari app (macOS)
-    needs: changes
+    needs: [changes, checks]
     if: needs.changes.outputs.safari == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: bun run package:safari
+      - name: Package the media probe
+        working-directory: apps/media-probe
+        run: bun run package:safari
       - name: Upload Xcode build log
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: safari-build-log
+          retention-days: 7
           path: |
-            dist/safari-xcode/xcodebuild.log
-            dist/safari-xcode/**/*.entitlements
+            apps/*/dist/safari-xcode/xcodebuild.log
+            apps/*/dist/safari-xcode/**/*.entitlements
           if-no-files-found: ignore
       - name: Zip app (keeps bundle structure and signature)
+        working-directory: apps/autoresume
         run: ditto -c -k --keepParent "dist/safari/Video Playback Autoresume.app" dist/safari/video-playback-autoresume-safari.zip
       - uses: actions/upload-artifact@v4
         with:
           name: safari-app
-          path: dist/safari/video-playback-autoresume-safari.zip
+          retention-days: 14
+          path: apps/autoresume/dist/safari/video-playback-autoresume-safari.zip
+      - name: Zip the media probe app
+        working-directory: apps/media-probe
+        run: ditto -c -k --keepParent "dist/safari/Media Intent Probe.app" dist/safari/media-probe-safari.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: media-probe-safari
+          retention-days: 14
+          path: apps/media-probe/dist/safari/media-probe-safari.zip
+
+  # On main, once everything above passed: if apps/autoresume/package.json has a
+  # version that isn't tagged yet (`bun run release` bumped it on dev), tag it and
+  # publish a GitHub Release with its CHANGELOG.md notes and the builds above.
+  # Any other push to main finds the version tagged and does nothing.
+  release:
+    name: Release
+    needs: [checks, e2e, e2e-os, safari]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./apps/autoresume/package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released: nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: release/dist
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: safari-app
+          path: release/safari
+      - if: steps.version.outputs.new == 'true'
+        name: Publish v${{ steps.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bun tooling/release/release.ts notes "$VERSION" > release/notes.md
+          name="video-playback-autoresume-v$VERSION"
+          mkdir release/assets
+          cp release/dist/scriptlet/user-video-autoresume.js release/assets/user-video-autoresume.js
+          cp release/dist/extension/chromium.zip "release/assets/$name-chromium.zip"
+          cp release/dist/extension/firefox.zip "release/assets/$name-firefox.zip"
+          cp release/safari/video-playback-autoresume-safari.zip "release/assets/$name-safari.zip"
+          gh release create "v$VERSION" release/assets/* \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file release/notes.md

@@ -1,0 +1,46 @@
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { lastPause, playVideo } from "./youtube";
+
+// The popup is part of the extension: only the `extension` project runs this file.
+test("the popup shows the recordings and sets the scenario", async ({ context, page }) => {
+  await playVideo(page);
+  await page.locator("#pause").click();
+  await expect.poll(() => lastPause(page)).toBeDefined();
+
+  // The extension has no background worker to read its ID from: ask the extensions page.
+  const extensionsPage = await context.newPage();
+  await extensionsPage.goto("chrome://extensions/");
+  const extensionId = await extensionsPage.evaluate(async () => {
+    const api = (
+      globalThis as {
+        chrome?: { developerPrivate?: { getExtensionsInfo(): Promise<{ id: string }[]> } };
+      }
+    ).chrome;
+    return (await api?.developerPrivate?.getExtensionsInfo())?.[0]?.id;
+  });
+  await extensionsPage.close();
+  expect(extensionId).toBeTruthy();
+
+  const popup = await context.newPage();
+  // In a tab, the popup itself is the active tab: point its lookup at the YouTube tab.
+  await popup.addInitScript(() => {
+    const tabs = (
+      globalThis as unknown as { chrome: { tabs: { query: (q: object) => Promise<unknown> } } }
+    ).chrome.tabs;
+    const query = tabs.query.bind(tabs);
+    tabs.query = (q: object) =>
+      "active" in q ? query({ url: "*://www.youtube.com/*" }) : query(q);
+  });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+
+  await expect(popup.locator("#recent")).toContainText("user-input");
+  await expect(popup.locator("#summary")).toContainText("(none)");
+
+  await popup.locator("#scenario").fill("popup test");
+  await popup.locator("#scenario-form button").click();
+
+  await expect
+    .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().scenario))
+    .toBe("popup test");
+});

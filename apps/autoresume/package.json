@@ -1,0 +1,34 @@
+{
+  "name": "video-playback-autoresume",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automatically dismisses YouTube's \"Video paused. Continue watching?\" prompt and resumes playback.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "demo": "bun run build:scriptlet && vp dev --open /demo/",
+    "demo:watch": "bun scripts/demo-watch.ts",
+    "build": "bun run build:scriptlet && bun run build:extension",
+    "build:scriptlet": "vp build --mode scriptlet",
+    "build:extension": "vp build --mode extension",
+    "package:safari": "bash ../../packages/extension-kit/scripts/package-safari.sh \"Video Playback Autoresume\" io.github.g-t-georgiev.video-playback-autoresume",
+    "test": "vp test",
+    "test:watch": "vp test watch",
+    "test:e2e": "bun run build:extension && playwright test",
+    "test:e2e:os": "bun run build:extension && E2E_OS=1 playwright test --project os --workers 1",
+    "test:all": "bun run test && bun run test:e2e"
+  },
+  "dependencies": {
+    "@vpa/dom": "workspace:*",
+    "@vpa/media-intent": "workspace:*",
+    "@vpa/youtube": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@vpa/extension-kit": "workspace:*",
+    "happy-dom": "^21.0.4",
+    "vite-plus": "1.9.0"
+  }
+}

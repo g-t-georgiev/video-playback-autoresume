@@ -1,176 +1,82 @@
-<p align="center"><img src="assets/brand/icon.svg" width="96" alt="" /></p>
+<p align="center"><img src="apps/autoresume/assets/brand/icon.svg" width="96" alt="" /></p>
 
 # Video Playback Autoresume
 
-Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
-It works whatever language YouTube is in.
+Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback,
+as a Brave scriptlet or a browser extension for Chromium browsers, Firefox and Safari.
 
-- A small draggable pane in the bottom-right corner shows when playback was last resumed and lets
-  you toggle the behaviour on and off. Click its icon to collapse it to a small orb (and again to
-  expand it); the `⋯` menu holds the options below.
-- A notification appears each time playback is resumed, with a **Turn off** action
-  (_Notify on resume_).
-- An on/off button sits in the player's control bar, so it is also reachable in fullscreen
-  (_Button in player_).
+This repository is a [Bun workspace](https://bun.sh/docs/install/workspaces) driven by
+[Vite+](https://viteplus.dev) (`vp`):
 
-Settings (on/off, collapsed, options and the pane's position) are saved and shared by all YouTube
-tabs: in extension storage for the extension, in the site's `localStorage` for the scriptlet (or in
-memory if neither is available).
-
-Ships in two forms:
-
-| Distribution            | Output                                    | Browsers                              |
-| ----------------------- | ----------------------------------------- | ------------------------------------- |
-| Brave custom scriptlet  | `dist/scriptlet/user-video-autoresume.js` | Brave                                 |
-| Browser extension (MV3) | `dist/extension/chromium/`                | Chrome, Edge, Brave, Opera (Chromium) |
-|                         | `dist/extension/firefox/`                 | Firefox (Gecko)                       |
-|                         | `dist/extension/safari/`                  | Safari (WebKit)                       |
+| Package                                             | What it is                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`apps/autoresume`](apps/autoresume/)               | The script: Brave scriptlet and MV3 extensions, demo page, tests             |
+| [`apps/media-probe`](apps/media-probe/)             | Research tool (not released): records who plays and pauses YouTube videos    |
+| [`packages/dom`](packages/dom/)                     | DOM helpers: waiting for elements, visibility, focus, page activity          |
+| [`packages/youtube`](packages/youtube/)             | YouTube knowledge: selectors, player videos, hosts, DOM fakes for tests      |
+| [`packages/media-intent`](packages/media-intent/)   | Tells who plays and pauses media: media keys, user input, page code, console |
+| [`packages/extension-kit`](packages/extension-kit/) | MV3 manifests, icons and packages per browser, and the Safari app            |
+| [`tooling/lint`](tooling/lint/)                     | Custom Oxlint rules for this repository (`project/double-quotes`)            |
 
 ## Development
 
-Requires [Bun](https://bun.sh). The toolchain is [Vite+](https://viteplus.dev) (`vp`), installed as a
-dev dependency.
+Requires [Bun](https://bun.sh). Vite+ is installed as a dev dependency.
 
 ```bash
 bun install
-bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
-bun run demo             # build the scriptlet into dist/, then serve and open /demo/
-bun run demo:watch       # rebuild dist/scriptlet/ on change and serve /demo/ with that file
-bun run build            # both distributions
-bun run build:scriptlet  # Brave scriptlet only
-bun run build:extension  # browser extensions only
-bun run check            # format + lint + type check
+bun run dev              # the autoresume demo page at /demo/
+bun run build            # build every package (vp run -r build)
+bun run check            # format + lint + type check, whole repository
 bun run fix              # auto-fix formatting and lint
-bun run test             # unit tests (Vitest + happy-dom)
-bun run test:watch       # unit tests in watch mode
-bun run test:e2e         # builds the extension, then runs Playwright e2e tests
+bun run test             # unit tests of every package (vp run -r test)
+bun run test:e2e         # e2e tests of every package
 bun run test:all         # unit + e2e
 ```
 
-Code style lives in the `fmt` and `lint` blocks of `vite.config.ts` (plus `.editorconfig`), so it
-applies to every editor and to `bun run check`. Strings use double quotes, enforced by the formatter
-and the custom `project/double-quotes` lint rule in `lint/plugin.ts`. The same conventions are
-spelled out for AI agents in `.claude/rules/` and `.agent/rules/`. For VS Code, install the recommended Vite+ extension pack and
-enable format on save in your user settings.
+Package-specific commands are in each package's README; run them in its directory, or from the
+root with `vp run -F <package dir> <script>` (e.g. `vp run -F ./apps/autoresume demo:watch`).
+
+Code style lives in the `fmt` and `lint` blocks of the root `vite.config.ts` (plus
+`.editorconfig`), which apply to every package, every editor and `bun run check`; packages only
+configure build, dev server and tests. Strings use double quotes, enforced by the formatter and the
+custom `project/double-quotes` rule in `tooling/lint/plugin.ts`. The same conventions are spelled
+out for AI agents in `.claude/rules/` and `.agent/rules/`. For VS Code, install the recommended
+Vite+ extension pack and enable format on save in your user settings.
+
+TypeScript settings are shared through `tsconfig.base.json`; each package extends it.
 
 Line endings are always LF (enforced by `.gitattributes`), regardless of `core.autocrlf`.
-
-### Demo
-
-`bun run dev` opens `/demo/`: a fake YouTube-like player (a generated canvas video stream) with
-the widget injected exactly like the Brave scriptlet, as a classic IIFE script served from
-`/user-video-autoresume.js` and rebuilt whenever `src/` changes.
-
-| Command              | Scriptlet the demo loads                                 | `dist/scriptlet/`       |
-| -------------------- | -------------------------------------------------------- | ----------------------- |
-| `bun run dev`        | Bundled in memory, rebuilt on change                     | Not written             |
-| `bun run demo`       | Bundled in memory, rebuilt on change                     | Built once, at start-up |
-| `bun run demo:watch` | The `dist/` file, rebuilt by a watcher; the page reloads | Rebuilt on every change |
-
-`demo:watch` runs `vp build --mode scriptlet --watch` and `vp dev` side by side and stops both on
-Ctrl+C, so the demo runs exactly the file you paste into Brave. Extra arguments go to `vp dev`
-(e.g. `bun run demo:watch --port 5199`).
-
-- **Force a case**: show the "Continue watching?" prompt, pause externally (no prompt), simulate
-  a user pause, swap the `<video>` element (like YouTube navigation), or play.
-- **Timers**: run any case after N seconds, once or repeating, with a live countdown.
-- **User pauses**: click the video or ▶/❚❚, or press <kbd>Space</kbd> on the focused player. The
-  widget should leave these alone.
-- **State and event log**: counters for pauses, prompts, auto-resumes and widget confirmations,
-  plus a timestamped log of every play/pause and who caused it.
-
-### Tests
-
-- **Unit** (`src/**/*.test.ts`, `build/**/*.test.ts`): components, DOM helpers, `AutoResumer`
-  with a fake `<video>` and fake timers, app wiring and manifest generation.
-- **E2E** (`e2e/`, Playwright):
-  - `scriptlet` project: drives the demo page with the IIFE bundle through every case above.
-  - `scriptlet-scrollbars` project: the drag tests in Chromium with classic scrollbars shown,
-    which headless browsers otherwise hide.
-  - `scriptlet-webkit` project: the same suite in WebKit, the Safari engine. It runs on Windows
-    and Linux too, so Safari behaviour can be tested without a Mac.
-  - `extension` project: loads `dist/extension/chromium` as an unpacked extension and serves the
-    demo under `https://www.youtube.com/` to check that the content script is injected and works,
-    and that it isn't injected on other sites.
-
-First run: `bunx playwright install chromium webkit`.
-
-### Project layout
-
-```
-src/
-  components/   UI in shadow roots: StatusPane (grip, icon button, StatusText, ToggleSwitch,
-                SettingsMenu), Toast, PlayerButton
-  storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
-  core/         AutoResumer: watches the <video> element and resumes playback
-  utils/        DOM and time helpers
-  entries/      Build entries: scriptlet.ts and content-script.ts
-  test/         Unit test helpers (fake <video>, player DOM)
-  settings.ts   Typed, validated settings (enabled, position) on top of a store
-  app.ts        Wires the UI to the AutoResumer and the saved settings
-  bootstrap.ts  Host guard + start after page load
-build/          Build targets, extension manifests, Vite plugins (extension packages, dev IIFE)
-demo/           Demo page: fake player, case controls, timers, event log
-assets/brand/   Icon SVG masters and palette (PNGs are rendered at build time)
-lint/           Custom Oxlint rules (project/double-quotes)
-e2e/            Playwright tests for the scriptlet (demo) and the Chromium extension
-```
-
-## Installing
-
-### Brave scriptlet
-
-1. Open `brave://settings/shields/filters` and enable **Developer mode**.
-2. Under **Custom scriptlets**, add a new scriptlet named `user-video-autoresume.js` and paste the
-   contents of `dist/scriptlet/user-video-autoresume.js`.
-3. Add this rule to **Create custom filters**:
-   ```
-   youtube.com##+js(user-video-autoresume.js)
-   ```
-
-### Chrome / Edge / Brave / Opera
-
-Open the extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions` or
-`opera://extensions`), enable **Developer mode**, click **Load unpacked** and pick
-`dist/extension/chromium`.
-
-### Firefox
-
-Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick
-`dist/extension/firefox/manifest.json`. For a permanent install the package must be signed through
-[addons.mozilla.org](https://addons.mozilla.org/developers/).
-
-### Safari
-
-Safari extensions only run inside a native macOS app built with Xcode, so this step needs a Mac;
-Safari itself has no Windows version. From Windows you can still:
-
-- test the widget in **WebKit**, Safari's engine: `bun run test:e2e` includes a WebKit project;
-- get a **ready-built app** from CI: the `safari` job (macOS runner) runs
-  `bun run package:safari` and uploads `video-playback-autoresume-safari.zip` as an artifact.
-
-On a Mac, either unzip that artifact or build it yourself with `bun run package:safari`
-(`dist/safari/Video Playback Autoresume.app`). Then open the app once, enable Safari >
-Settings > Developer > **Allow unsigned extensions**, and switch the extension on under
-Settings > Extensions. The app is ad-hoc signed for local use; publishing to the App Store
-requires an Apple Developer account.
 
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job       | Runner | Does                                                                            |
-| --------- | ------ | ------------------------------------------------------------------------------- |
-| `changes` | Ubuntu | Decides whether the `safari` job needs to run                                   |
-| `checks`  | Ubuntu | `check`, unit tests, both builds; uploads `dist/` as an artifact                |
-| `e2e`     | Ubuntu | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached) |
-| `safari`  | macOS  | Packages the Safari app and uploads it as an artifact                           |
+| Job       | Runner  | Does                                                                                    |
+| --------- | ------- | --------------------------------------------------------------------------------------- |
+| `changes` | Ubuntu  | Decides which of the jobs below this change needs                                       |
+| `checks`  | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
+| `e2e`     | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
+| `e2e-os`  | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
+| `safari`  | macOS   | Packages the Safari apps (script and media probe) and uploads them as artifacts         |
+| `release` | Ubuntu  | On `main`, after all the others: tags and publishes a new version (see Releases)        |
 
-macOS runners queue longer and cost more, so `safari` only runs for pushes to `main`, PRs into
-`main` (releases), manual runs, and other PRs and pushes that touch what it packages:
-`scripts/package-safari.sh`, the manifest, icon and extension build files, `assets/brand/`,
-`package.json`, `bun.lock` or `ci.yml`. To build the app for any other branch, run the workflow
-manually (**Actions › CI › Run workflow**).
+The repository is private, so every job spends the account's Actions minutes, and Windows bills
+2x and macOS 10x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
+
+- **Docs only** (`*.md`, `.agent/`, `.claude/`, `.vscode/`): nothing else runs.
+- **`e2e-os`**: the script's source, build, demo and `e2e/os/`, the shared packages, and the
+  toolchain (`package.json`, `bun.lock`, root configs, the workflow and `.github/actions/`).
+- **`safari`**: the extension kit, each app's manifest, icon and target files and `assets/brand/`,
+  either `package.json`, `bun.lock`, the workflow and `.github/actions/`.
+- **Pushes to `dev`** (a PR just merged) skip `e2e-os` and `safari`: the PR ran them on the same
+  code.
+- **Pushes to `main`, PRs into `main` (releases) and manual runs** (**Actions › CI › Run
+  workflow**) run everything.
+
+`e2e-os` and `safari` also wait for `checks`, so a lint or unit-test failure doesn't spend Windows
+or macOS minutes. A newer push cancels the run in progress for the same branch or PR. Every job
+installs through `.github/actions/setup`, which restores Bun's package cache; Playwright's browsers
+are cached on Linux and Windows. Build artifacts are kept 14 days, failure reports 7.
 
 After every push to `main` (normally a merged `dev` → `main` release PR),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:
@@ -185,3 +91,28 @@ without pushing if that merge conflicts.
   [Conventional Branch](https://conventional-branch.github.io/) naming (`feat/…`, `fix/…`,
   `chore/…`) and merged back into `dev`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+
+## Releases
+
+The version lives in `apps/autoresume/package.json`; the extension manifests and the Safari app
+take it from there. [`CHANGELOG.md`](CHANGELOG.md) lists each version's features, fixes and
+breaking changes, generated from the Conventional Commits (internal scopes such as `ci`, `e2e`,
+`demo` and `media-probe` are left out). The media probe is a research tool and isn't released.
+
+1. On an up-to-date `dev` with a clean working tree:
+
+   ```sh
+   bun run release --dry-run   # preview the version and its changelog section
+   bun run release             # or: patch | minor | major | X.Y.Z
+   ```
+
+   With no argument it bumps by what the commits since the last tag call for: major for a
+   breaking change (`feat!:` or a `BREAKING CHANGE:` footer), minor for a `feat`, else patch.
+   Before the first tag, it releases the current version as is. It updates `package.json` and
+   `CHANGELOG.md` and commits them as `chore(release): vX.Y.Z` (nothing is pushed or tagged).
+
+2. Push `dev` and open the release PR from `dev` into `main`. Edit `CHANGELOG.md` in the PR if
+   an entry needs rewording.
+3. Merge it. On `main`, CI runs every job, then the `release` job tags `vX.Y.Z` and publishes a
+   GitHub Release with the version's changelog section and the builds: the Brave scriptlet, the
+   Chromium and Firefox extension zips and the Safari app.

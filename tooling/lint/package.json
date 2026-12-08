@@ -1,0 +1,14 @@
+{
+  "name": "@vpa/lint",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Custom Oxlint rules for this repository (project/double-quotes).",
+  "type": "module",
+  "exports": "./plugin.ts",
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "vite-plus": "1.9.0"
+  }
+}
