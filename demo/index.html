@@ -82,6 +82,25 @@
           </form>
         </section>
 
+        <section class="panel" aria-labelledby="page-title">
+          <h2 id="page-title">Background tab</h2>
+          <div class="page-state">
+            <label class="inline">
+              <input type="checkbox" data-testid="emulate-background" />
+              Emulate a background tab (hidden, unfocused)
+            </label>
+            <label class="inline">
+              <input type="checkbox" data-testid="refuse-play" />
+              Refuse <code>play()</code> while in the background
+            </label>
+          </div>
+          <p class="hint">
+            In the background the widget only resumes a pause when the prompt shows up, so a pause
+            by media keys stays paused. To try it for real, start a timer and switch tabs, minimize
+            the window or focus another one; the log records the page's visibility and focus.
+          </p>
+        </section>
+
         <section class="panel" aria-labelledby="state-title">
           <h2 id="state-title">State</h2>
           <dl class="stats">

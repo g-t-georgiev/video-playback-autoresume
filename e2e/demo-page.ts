@@ -50,6 +50,16 @@ export class DemoPage {
     return this.page.getByTestId(`force-${action}`).click();
   }
 
+  /** Emulates a hidden, unfocused tab (headless browsers are always shown and focused). */
+  emulateBackground(on = true): Promise<void> {
+    return this.page.getByTestId("emulate-background").setChecked(on);
+  }
+
+  /** Has `play()` refused while emulating the background, like a strict autoplay policy. */
+  refusePlayInBackground(): Promise<void> {
+    return this.page.getByTestId("refuse-play").check();
+  }
+
   stat(name: "pauses" | "prompts" | "auto-resumes" | "widget-confirms"): Locator {
     return this.page.getByTestId(`stat-${name}`);
   }

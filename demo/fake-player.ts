@@ -106,7 +106,12 @@ export class FakePlayer {
 
   async play(source: PlaySource = "user"): Promise<void> {
     this.#nextPlaySource = source;
-    await this.#video.play();
+    try {
+      await this.#video.play();
+    } catch (error) {
+      this.#nextPlaySource = null;
+      throw error;
+    }
   }
 
   /** Pauses as if the user did it: focus lands on the player, like a click would. */
@@ -178,7 +183,8 @@ export class FakePlayer {
     this.#prompt = null;
     this.#emit("prompt-confirmed", { by: byUser ? "user" : "widget" });
 
-    if (this.#video.paused) void this.play("prompt-confirm");
+    // A refused play (e.g. in a background tab) is left to the widget to retry.
+    if (this.#video.paused) this.play("prompt-confirm").catch(() => {});
   }
 
   #mountVideo(): void {
