@@ -16,7 +16,7 @@
     "check": "vp check",
     "fix": "vp check --fix",
     "test": "vp run -r test",
-    "test:e2e": "vp run -r test:e2e",
+    "test:e2e": "vp run -r --concurrency-limit 1 test:e2e",
     "test:all": "bun run test && bun run test:e2e"
   },
   "devDependencies": {
