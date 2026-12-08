@@ -1,6 +1,6 @@
 import { blurActiveElement, findElement, isActiveElement, isPageActive } from "@vpa/dom";
 import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
-import { Timings } from "../config";
+import { MEDIA_SESSION_ACTION_EVENT, Timings } from "../config";
 
 export interface AutoResumerOptions {
   /** Called each time playback is resumed automatically. */
@@ -51,7 +51,7 @@ export class AutoResumer {
   #resumeTimer: ReturnType<typeof setTimeout> | undefined;
   #running = false;
   #userPaused = false;
-  #lastPlayKeyAt = -Infinity;
+  #lastPlayControlAt = -Infinity;
   #lastPlayerClickAt = -Infinity;
   /** Set while the resumer clicks the dialog itself, so that click isn't taken for the user's. */
   #confirming = false;
@@ -83,6 +83,7 @@ export class AutoResumer {
     window.addEventListener("focus", this.#onPageActivity);
     window.addEventListener("keydown", this.#onKeyDown, CAPTURE);
     window.addEventListener("click", this.#onClick, CAPTURE);
+    window.addEventListener(MEDIA_SESSION_ACTION_EVENT, this.#onMediaSessionAction);
 
     // The prompt may already be on screen when the script starts.
     const video = this.#video;
@@ -110,12 +111,22 @@ export class AutoResumer {
     window.removeEventListener("focus", this.#onPageActivity);
     window.removeEventListener("keydown", this.#onKeyDown, CAPTURE);
     window.removeEventListener("click", this.#onClick, CAPTURE);
+    window.removeEventListener(MEDIA_SESSION_ACTION_EVENT, this.#onMediaSessionAction);
   }
 
   #onKeyDown = (event: KeyboardEvent): void => {
     if (event.code === "Space" || PLAY_KEYS.has(event.key)) {
-      this.#lastPlayKeyAt = performance.now();
+      this.#lastPlayControlAt = performance.now();
     }
+  };
+
+  /**
+   * A headset button, a media key or the OS media panel ran the page's Media
+   * Session handler (see `relayMediaSessionActions`). Headset buttons send no
+   * keydown, even to a focused window: this is their only trace.
+   */
+  #onMediaSessionAction = (): void => {
+    this.#lastPlayControlAt = performance.now();
   };
 
   /** Clicks don't move focus to the player in every engine (e.g. WebKit), so track them too. */
@@ -146,8 +157,8 @@ export class AutoResumer {
     }
 
     // A pause is user-initiated when focus is on the player itself, or when it
-    // immediately follows a click inside the player or a Space or media key
-    // press.
+    // immediately follows a click inside the player, a Space or media key press,
+    // or a Media Session action (e.g. a headset button).
     const focusOnPlayer = [
       Selectors.PlayerWrapper,
       Selectors.PlayButton,
@@ -156,7 +167,7 @@ export class AutoResumer {
     ].some(isActiveElement);
     const now = performance.now();
     const recentInput =
-      now - this.#lastPlayKeyAt < Timings.userInputWindowMs ||
+      now - this.#lastPlayControlAt < Timings.userInputWindowMs ||
       now - this.#lastPlayerClickAt < Timings.userInputWindowMs;
 
     this.#userPaused = focusOnPlayer || recentInput;
@@ -202,7 +213,7 @@ export class AutoResumer {
   };
 
   #resetUserInput(): void {
-    this.#lastPlayKeyAt = -Infinity;
+    this.#lastPlayControlAt = -Infinity;
     this.#lastPlayerClickAt = -Infinity;
   }
 

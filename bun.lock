@@ -15,6 +15,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@vpa/dom": "workspace:*",
+        "@vpa/media-intent": "workspace:*",
         "@vpa/youtube": "workspace:*",
       },
       "devDependencies": {

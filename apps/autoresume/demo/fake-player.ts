@@ -9,7 +9,7 @@ const MEDIA_URL = "/demo/silent.wav";
  * "Continue watching?" dialog (`yt-confirm-dialog-renderer #confirm-button button`).
  */
 
-export type PauseSource = "user" | "prompt" | "external";
+export type PauseSource = "user" | "prompt" | "external" | "media-session";
 export type PlaySource = "user" | "prompt-confirm" | "widget";
 
 export interface PlayerEventMap {
@@ -123,6 +123,11 @@ export class FakePlayer {
   /** Pauses without any prompt, e.g. another tab grabbing audio focus or an embed API call. */
   externalPause(): void {
     this.#pause("external");
+  }
+
+  /** Pauses from the Media Session handler: a headset button, a media key or the OS media panel. */
+  mediaSessionPause(): void {
+    this.#pause("media-session");
   }
 
   /** YouTube's idle check: pause and show "Video paused. Continue watching?". */
