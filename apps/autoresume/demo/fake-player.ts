@@ -18,6 +18,8 @@ export interface PlayerEventMap {
   "prompt-shown": Record<string, never>;
   "prompt-confirmed": { by: "user" | "widget" };
   "video-swapped": { generation: number };
+  /** `play()` was refused, e.g. by an autoplay policy; the player stays paused. */
+  "play-refused": { source: PlaySource; error: string };
 }
 
 type Listener<K extends keyof PlayerEventMap> = (detail: PlayerEventMap[K]) => void;
@@ -110,6 +112,7 @@ export class FakePlayer {
       await this.#video.play();
     } catch (error) {
       this.#nextPlaySource = null;
+      this.#emit("play-refused", { source, error: String(error) });
       throw error;
     }
   }
@@ -173,7 +176,8 @@ export class FakePlayer {
     this.#mountVideo();
     this.#emit("video-swapped", { generation: this.#generation });
 
-    if (wasPlaying) void this.play("user");
+    // A refusal is reported through "play-refused" (the log shows it), not thrown.
+    if (wasPlaying) this.play("user").catch(() => {});
   }
 
   #pause(source: PauseSource): void {
@@ -201,12 +205,15 @@ export class FakePlayer {
     video.dataset.testid = "video";
     video.dataset.generation = String(++this.#generation);
 
+    // A swapped-out element still fires (it pauses when removed): only the current one counts.
     video.addEventListener("play", () => {
+      if (video !== this.#video) return;
       this.#emit("play", { source: this.#nextPlaySource ?? "widget" });
       this.#nextPlaySource = null;
       this.#syncState();
     });
     video.addEventListener("pause", () => {
+      if (video !== this.#video) return;
       this.#emit("pause", { source: this.#nextPauseSource ?? "unknown" });
       this.#nextPauseSource = null;
       this.#syncState();
