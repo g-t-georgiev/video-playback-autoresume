@@ -17,28 +17,82 @@ single scenario string, and it stays until someone clears it. That causes two pr
 
 ## Decisions
 
+These were agreed in the discussion.
+
 1. **Recording has an off state, and the hooks stay installed when off.** The probe must wrap
    YouTube's Media Session handlers before YouTube registers them, at document-start. So the
    wrappers and listeners are never removed. When off, they return before doing any work, and
    nothing is kept.
 2. **Starting a recording needs at least one tag.** The presets become multi-select chips. Start is
    disabled until one or more chips are selected.
-3. **Tags can be changed while recording.** A change applies to the events after it and is recorded
-   as a marker event. The last tag can't be deselected while recording: Stop ends the recording
-   instead, so no event is ever kept without a group.
+3. **Tags can be changed while recording.** A change applies to the events after it.
 4. **The summary and report group once per tag.** An event tagged "media key" + "headset button"
-   counts in both groups. So the summary's totals can add up to more than the event count, and the
-   panel says so under the table. The export keeps each event once, with all its tags.
-5. **The probe starts off.** A new install records nothing until Start. The recording state and
-   selected tags are saved, so a reload carries on with the same recording.
-6. **Stopping keeps earlier recordings.** Only the delete button ("Delete all") removes them.
-7. **Stack traces follow the recording state, except for `setActionHandler`.** Stacks for
-   `play()`/`pause()` are captured only while recording. `setActionHandler` calls are rare, and
-   they show who registered the media-key handlers, so their stacks are always captured and kept
-   with the probe's list of current handlers.
-8. **Storage is split into chunks.** Events go into `localStorage` chunks of 250. A save rewrites
-   only the newest chunk. Reading stays synchronous, which the panel needs at document-start.
-   IndexedDB was considered: it's async, and nothing so far needs more than `localStorage` holds.
+   counts in both groups. The export keeps each event once, with all its tags.
+
+## Inferred decisions
+
+These weren't discussed. They were chosen while writing the plan, to fill gaps or follow from the
+decisions above. Each can be changed in review.
+
+### Recording
+
+1. **The probe starts off.** A new install records nothing until Start. This follows from decision
+   2: without a selected tag there's nothing to start with.
+2. **The recording state and selected tags survive reloads.** They're saved, so a reload in the
+   middle of a test carries on with the same recording. Today the label is lost on reload while
+   the events stay.
+3. **The last tag can't be deselected while recording.** Stop ends the recording instead, so no
+   event is ever kept without a group. The alternative was stopping automatically when the last tag
+   is deselected.
+4. **Changing tags records a `tags` marker event**, so the export shows where the tag set changed.
+5. **Stopping keeps earlier recordings.** Only the delete button ("Delete all") removes them.
+6. **Each Start increases a recording number** stored on every event, so repeats of the same tags
+   can be told apart.
+
+### Tags
+
+7. **Tags are trimmed and lowercased; duplicates and empty tags are dropped.** So "Media key" and
+   "media key" are one tag.
+8. **Custom tags are chips.** Pressing Enter in the text field adds a chip that is already
+   selected, and custom chips are saved with the panel state for next time.
+9. **The summary says that multi-tag events count in each of their tags**, in a note under the
+   table, because its totals can add up to more than the event count.
+10. **Old events with no tag are grouped as "(untagged)".** That covers stored data from before
+    this change whose scenario was empty.
+11. **The popup gets the same chips and Start/Stop as the panel**, and reads the presets from the
+    page's snapshot, so the list lives in one place.
+
+### Events and API
+
+12. **The `install` and `scenario` events are no longer recorded.** `install` would happen while
+    off, so it wouldn't be kept. Its details (URL, late install, Media Session support) move to the
+    `recording` start event. `scenario` is replaced by `recording` and `tags`.
+13. **The start event lists the Media Session handlers registered at that moment**, with where each
+    was registered from, so a recording started long after page load still shows YouTube's
+    handlers.
+14. **`mark()` stays in the console API** as a shortcut: `mark(label)` starts a recording with that
+    one tag, and `mark()` stops it. Existing habits and notes keep working.
+
+### Performance
+
+15. **Stack traces follow the recording state, except for `setActionHandler`.** Stacks for
+    `play()`/`pause()` are captured only while recording. `setActionHandler` calls are rare, and
+    they show who registered the media-key handlers, so their stacks are always captured and kept
+    with the probe's list of current handlers.
+16. **The tracker's call mode switches only between `"track"` and `"trace"` once installed.** The
+    prototype is patched at install, so `"off"` stays an install-time choice.
+17. **Storage is split into chunks of 250 events in `localStorage`.** A save rewrites only the
+    newest chunk. Reading stays synchronous, which the panel needs at document-start. IndexedDB was
+    considered: it's async, and nothing so far needs more than `localStorage` holds. The chunk size
+    is a guess and can be tuned.
+18. **Old stored data is converted once**: `scenario: "x"` becomes `tags: ["x"]`, `scenario: null`
+    becomes `tags: []`, and `recording` is 0 for all of them. The alternative was deleting it.
+19. **A closed panel only updates its event count**, instead of rebuilding the summary and report.
+
+### Panel
+
+20. **"Scenario" is renamed "Tags"** in the panel.
+21. **The launcher shows a red dot while recording and a grey one when off.**
 
 ## Behaviour
 
