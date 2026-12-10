@@ -1,30 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { MemoryStorage } from "./memory-storage";
 import { chunkKey, EventStore, INDEX_KEY, LEGACY_KEY } from "./storage";
 
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
-/** An in-memory `Storage`: happy-dom's `localStorage` is a proxy that spies can't wrap cleanly. */
-class MemoryStorage implements Storage {
-  readonly items = new Map<string, string>();
-  get length() {
-    return this.items.size;
-  }
-  clear() {
-    this.items.clear();
-  }
-  getItem(key: string) {
-    return this.items.get(key) ?? null;
-  }
-  key(index: number) {
-    return [...this.items.keys()][index] ?? null;
-  }
-  removeItem(key: string) {
-    this.items.delete(key);
-  }
-  setItem(key: string, value: string) {
-    this.items.set(key, value);
-  }
-}
-
 let storage: MemoryStorage;
 const stored = (key: string): unknown => JSON.parse(storage.getItem(key) ?? "null");
 

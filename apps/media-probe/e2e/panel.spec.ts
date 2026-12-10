@@ -1,11 +1,12 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
-import { lastPause, playVideo } from "./youtube";
+import { lastPause, playVideo, startRecording } from "./youtube";
 
 /** The in-page panel: every build has it (extension, userscript, Brave scriptlet). */
 test.describe("the in-page panel", () => {
   test.beforeEach(async ({ page }) => {
     await playVideo(page);
+    await startRecording(page);
   });
 
   test("opens from its launcher and shows the recordings live", async ({ page }) => {
@@ -28,18 +29,18 @@ test.describe("the in-page panel", () => {
 
     await panel.getByRole("button", { name: "media key", exact: true }).click();
     await expect
-      .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().scenario))
-      .toBe("media key");
+      .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().tags))
+      .toEqual(["media key"]);
 
     await panel.getByRole("textbox").fill("my own test");
     await panel.getByRole("button", { name: "Set", exact: true }).click();
     await expect
-      .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().scenario))
-      .toBe("my own test");
+      .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().tags))
+      .toEqual(["my own test"]);
 
     // Pauses are labeled with it.
     await page.locator("#pause").click();
-    await expect.poll(() => lastPause(page)).toMatchObject({ scenario: "my own test" });
+    await expect.poll(() => lastPause(page)).toMatchObject({ tags: ["my own test"] });
   });
 
   test("using it isn't taken for the user's input, nor for YouTube's shortcuts", async ({

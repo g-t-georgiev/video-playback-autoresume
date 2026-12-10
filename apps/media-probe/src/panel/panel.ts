@@ -152,10 +152,10 @@ export class ProbePanel {
     );
 
     if (this.#root.activeElement !== this.#scenario) {
-      this.#scenario.value = snapshot.scenario ?? "";
+      this.#scenario.value = snapshot.tags.join(", ");
     }
     for (const chip of this.#chips.querySelectorAll("button")) {
-      chip.setAttribute("aria-pressed", String(chip.textContent === snapshot.scenario));
+      chip.setAttribute("aria-pressed", String(snapshot.tags.includes(chip.textContent ?? "")));
     }
 
     for (const [name, button] of this.#tabs)

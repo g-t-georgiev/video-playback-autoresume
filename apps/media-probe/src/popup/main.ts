@@ -74,7 +74,7 @@ async function refresh(): Promise<void> {
       : null,
   );
   $("total").textContent = `${snapshot.total} events`;
-  $<HTMLInputElement>("scenario").value = snapshot.scenario ?? "";
+  $<HTMLInputElement>("scenario").value = snapshot.tags.join(", ");
   $("summary").replaceChildren(renderTable(snapshot.summary));
   $("recent").replaceChildren(renderTable(snapshot.recent));
 }

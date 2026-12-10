@@ -70,24 +70,24 @@ describe("ProbePanel", () => {
     expect(panel.isOpen).toBe(false);
   });
 
-  it("sets the scenario from the field, a preset, or clears it", () => {
+  it("starts a recording from the field or a preset, and stops it", () => {
     panel.open();
 
     $<HTMLInputElement>("input").value = "my test";
     $<HTMLFormElement>("form").requestSubmit();
-    expect(probe.snapshot().scenario).toBe("my test");
+    expect(probe.snapshot()).toMatchObject({ recording: true, tags: ["my test"] });
 
     button(SCENARIO_PRESETS[2]).click();
-    expect(probe.snapshot().scenario).toBe("media key");
+    expect(probe.snapshot().tags).toEqual(["media key"]);
     expect(button("media key").getAttribute("aria-pressed")).toBe("true");
 
     button("Clear").click();
-    expect(probe.snapshot().scenario).toBeNull();
-    expect($<HTMLInputElement>("input").value).toBe("");
+    expect(probe.isRecording()).toBe(false);
   });
 
   it("shows what's going on now, and updates as events come in", async () => {
     panel.open();
+    probe.mark("now");
     const { video } = createPlayerDom();
     panel.render();
     expect(now("video")).toBe("playing");
@@ -142,6 +142,7 @@ describe("ProbePanel", () => {
     button("Export JSON").click();
     expect(download).toHaveBeenCalled();
 
+    probe.mark("export");
     createPlayerDom().video.pause();
     vi.stubGlobal("confirm", vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
     button("Clear all").click();

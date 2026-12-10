@@ -1,10 +1,11 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
-import { lastPause, playVideo } from "./youtube";
+import { lastPause, playVideo, startRecording } from "./youtube";
 
 // The popup is part of the extension: only the `extension` project runs this file.
 test("the popup shows the recordings and sets the scenario", async ({ context, page }) => {
   await playVideo(page);
+  await startRecording(page);
   await page.locator("#pause").click();
   await expect.poll(() => lastPause(page)).toBeDefined();
 
@@ -35,12 +36,12 @@ test("the popup shows the recordings and sets the scenario", async ({ context, p
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
 
   await expect(popup.locator("#recent")).toContainText("user-input");
-  await expect(popup.locator("#summary")).toContainText("(none)");
+  await expect(popup.locator("#summary")).toContainText("e2e");
 
   await popup.locator("#scenario").fill("popup test");
   await popup.locator("#scenario-form button").click();
 
   await expect
-    .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().scenario))
-    .toBe("popup test");
+    .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().tags))
+    .toEqual(["popup test"]);
 });

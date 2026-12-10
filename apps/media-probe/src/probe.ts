@@ -1,12 +1,22 @@
-import type { MediaIntentTracker } from "@vpa/media-intent";
+import type { CallSite, MediaIntentTracker } from "@vpa/media-intent";
 import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
-import type { EventData, ProbeEvent } from "./events";
-import { reportRows, summaryRows, type Row } from "./report";
+import { upgradeEvent, type EventData, type HandlerInfo, type ProbeEvent } from "./events";
+import { reportGroups, reportRows, summaryRows, type Row } from "./report";
 import { EventStore } from "./storage";
+import { normalizeTags, TAG_PRESETS } from "./tags";
 
-/** What the popup shows, read from the page in one call. */
+/** What the panel and popup show, read from the page in one call. */
 export interface Snapshot {
-  scenario: string | null;
+  /** Whether a recording is running. */
+  recording: boolean;
+  /** The current (or last) recording's number. */
+  recordingId: number;
+  /** The selected tags: the recording's while recording, the next one's otherwise. */
+  tags: string[];
+  /** The tags the running recording started with, which stay until it stops. */
+  lockedTags: string[];
+  /** Every tag to offer: the presets, then the ones typed in. */
+  tagOptions: string[];
   total: number;
   lateInstall: boolean;
   /** Whether the browser has the Media Session API. */
@@ -20,14 +30,30 @@ export interface Snapshot {
 
 /** The console API, on `window.mediaProbe`. */
 export interface MediaProbe {
-  /** Labels the following events with what you're about to do, e.g. `mark("media key")`; `mark()` clears it. */
+  /**
+   * Starts recording, with at least one tag for what you're about to do, e.g.
+   * `start(["media key"])`. Those tags stay until `stop()`. Starting during a
+   * recording stops it first.
+   */
+  start(tags: readonly string[]): void;
+  /** Stops recording: nothing more is kept, but what's recorded stays. */
+  stop(): void;
+  /**
+   * Sets the selected tags. While recording, the following events get them,
+   * and the tags the recording started with are always kept.
+   */
+  setTags(tags: readonly string[]): void;
+  isRecording(): boolean;
+  /** Shortcut: `mark("media key")` starts a recording with that one tag, `mark()` stops it. */
   mark(label?: string): void;
-  /** Prints the recorded play/pause events as a table. */
+  /** Prints the recorded play/pause events as a table per tag. */
   report(): void;
-  /** Prints verdict counts (and how often user activation was active) per scenario. */
+  /** Prints verdict counts (and how often user activation was active) per tag. */
   summary(): void;
   /** All recorded events, oldest first. */
   events(): ProbeEvent[];
+  /** How many events are recorded, without copying them. */
+  total(): number;
   snapshot(recent?: number): Snapshot;
   /** All events as JSON, stacks included. */
   exportJson(): string;
@@ -35,7 +61,7 @@ export interface MediaProbe {
   download(): void;
   /** Deletes all events, stored ones included. */
   clear(): void;
-  /** Calls `listener` after each new event (and after `clear()`); returns a function that stops it. */
+  /** Calls `listener` after each new event and state change; returns a function that stops it. */
   subscribe(listener: () => void): () => void;
 }
 
@@ -45,8 +71,20 @@ declare global {
   }
 }
 
+/** The recording state, kept across reloads. */
+export const STATE_KEY = "media-probe:recording";
 const MAX_FRAMES = 8;
 const LIFECYCLE_EVENTS = ["ended", "emptied"] as const;
+
+interface RecordingState {
+  active: boolean;
+  /** The current (or last) recording's number. */
+  id: number;
+  tags: string[];
+  locked: string[];
+  /** Tags typed in, offered after the presets. */
+  custom: string[];
+}
 
 /** Short `tag#id.class` description of an element. */
 export function describe(target: EventTarget | null): string {
@@ -60,10 +98,33 @@ export function describe(target: EventTarget | null): string {
   return `${target.tagName.toLowerCase()}${id}${classes}`;
 }
 
+function loadState(storage: Storage): RecordingState {
+  const fallback: RecordingState = { active: false, id: 0, tags: [], locked: [], custom: [] };
+  try {
+    const state = { ...fallback, ...JSON.parse(storage.getItem(STATE_KEY) ?? "{}") };
+    // A recording can't run without a tag.
+    if (state.locked.length === 0) state.active = false;
+    return state as RecordingState;
+  } catch {
+    return fallback;
+  }
+}
+
+const handlerInfo = (action: string, site: CallSite | null): HandlerInfo => ({
+  action,
+  origin: site?.origin ?? null,
+  scripts: site?.scripts ?? [],
+});
+
 /**
- * Records what `tracker` sees, plus every play/pause with its verdict and the
- * page's state, into `storage` (the site's `localStorage`, so events survive
- * reloads), and exposes the console API on `window.mediaProbe`.
+ * Records what `tracker` sees while a recording runs, plus every play/pause
+ * with its verdict and the page's state, into `storage` (the site's
+ * `localStorage`, so events survive reloads), and exposes the console API on
+ * `window.mediaProbe`.
+ *
+ * When no recording runs, the tracker's hooks stay in place (they must be
+ * installed before the page registers its Media Session handlers), but they
+ * do as little as they can: no stacks for `play()`/`pause()`, nothing kept.
  */
 export function installProbe(
   tracker: MediaIntentTracker,
@@ -73,17 +134,20 @@ export function installProbe(
 
   const session = Date.now().toString(36);
   const store = new EventStore<ProbeEvent>(storage);
+  for (const event of store.events) upgradeEvent(event);
   const events = store.events;
+  const state = loadState(storage);
   const mediaIds = new WeakMap<HTMLMediaElement, number>();
   let nextMediaId = 1;
-  let scenario: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
   };
-  const handlers = new Set<string>();
+  /** The page's current Media Session handlers, kept whether recording or not. */
+  const handlers = new Map<string, HandlerInfo>();
   const lateInstall = document.readyState !== "loading";
+  const mediaSession = typeof window.MediaSession === "function";
 
   const mediaId = (media: HTMLMediaElement): number => {
     let id = mediaIds.get(media);
@@ -97,13 +161,29 @@ export function installProbe(
     store.flush();
   };
 
+  const saveState = () => {
+    try {
+      storage.setItem(STATE_KEY, JSON.stringify(state));
+    } catch {
+      // Storage full or blocked: the recording goes on, it just won't survive a reload.
+    }
+  };
+
+  /** Stacks of `play()`/`pause()` only while recording (if the tracker sees calls at all). */
+  const applyTracing = () => {
+    if (tracker.calls !== "off") tracker.calls = state.active ? "trace" : "track";
+  };
+
   const record = (data: EventData): void => {
+    if (!state.active) return;
+
     const activation = navigator.userActivation;
     store.append({
       session,
       at: new Date().toISOString(),
       t: Math.round(performance.now()),
-      scenario,
+      tags: [...state.tags],
+      recording: state.id,
       visibility: document.visibilityState,
       focused: document.hasFocus(),
       activation: activation
@@ -115,17 +195,30 @@ export function installProbe(
     notify();
   };
 
+  const recordStart = (phase: "start" | "resume") =>
+    record({
+      kind: "recording",
+      state: phase,
+      url: location.href,
+      lateInstall,
+      mediaSession,
+      handlers: [...handlers.values()],
+    });
+
   tracker.onSignal((signal) => {
+    if (signal.kind === "handler") {
+      // Kept even when not recording, so a recording started later knows them.
+      if (signal.registered) handlers.set(signal.action, handlerInfo(signal.action, signal.site));
+      else handlers.delete(signal.action);
+    }
+    if (!state.active) return;
+
     switch (signal.kind) {
       case "handler":
-        if (signal.registered) handlers.add(signal.action);
-        else handlers.delete(signal.action);
         record({
           kind: "handler",
-          action: signal.action,
           registered: signal.registered,
-          origin: signal.site?.origin ?? null,
-          scripts: signal.site?.scripts ?? [],
+          ...handlerInfo(signal.action, signal.site),
         });
         break;
       case "action":
@@ -156,6 +249,7 @@ export function installProbe(
     document.addEventListener(
       type,
       (event) => {
+        if (!state.active) return;
         const media = event.target;
         if (!(media instanceof HTMLMediaElement)) return;
 
@@ -178,7 +272,7 @@ export function installProbe(
     document.addEventListener(
       type,
       (event) => {
-        if (event.target instanceof HTMLMediaElement) {
+        if (state.active && event.target instanceof HTMLMediaElement) {
           record({ kind: "lifecycle", type, media: mediaId(event.target) });
         }
       },
@@ -193,21 +287,73 @@ export function installProbe(
   window.addEventListener("blur", () => record({ kind: "page", type: "blur" }));
   window.addEventListener("pagehide", save);
 
+  /** Remembers tags typed in, to offer them again. */
+  const learn = (tags: readonly string[]) => {
+    const known = new Set<string>([...TAG_PRESETS, ...state.custom]);
+    state.custom.push(...tags.filter((tag) => !known.has(tag)));
+  };
+
   const probe: MediaProbe = {
-    mark(label) {
-      scenario = label?.trim() || null;
-      record({ kind: "scenario" });
-      console.info(`[media-probe] scenario: ${scenario ?? "(none)"}`);
+    start(tags) {
+      const clean = normalizeTags(tags);
+      if (clean.length === 0) throw new Error("[media-probe] Pick at least one tag to record.");
+      if (state.active) probe.stop();
+
+      learn(clean);
+      Object.assign(state, { active: true, id: state.id + 1, tags: clean, locked: clean });
+      saveState();
+      applyTracing();
+      recordStart("start");
+      console.info(`[media-probe] recording #${state.id}: ${clean.join(", ")}`);
     },
-    report: () => console.table(reportRows(events)),
+    stop() {
+      if (!state.active) return;
+
+      record({ kind: "recording", state: "stop" });
+      // The tags stay selected, to record the same again.
+      Object.assign(state, { active: false, locked: [] });
+      saveState();
+      applyTracing();
+      save();
+      console.info(`[media-probe] stopped recording #${state.id}`);
+      notify();
+    },
+    setTags(tags) {
+      // While recording, the starting tags stay, in front.
+      const clean = normalizeTags([...state.locked, ...tags]);
+      if (clean.join("\n") === state.tags.join("\n")) return;
+
+      learn(clean);
+      state.tags = clean;
+      saveState();
+      if (state.active) record({ kind: "tags" });
+      else notify();
+    },
+    isRecording: () => state.active,
+    mark(label) {
+      if (label?.trim()) probe.start([label]);
+      else probe.stop();
+    },
+    report() {
+      for (const { tag, rows } of reportGroups(events)) {
+        console.group(tag);
+        console.table(rows);
+        console.groupEnd();
+      }
+    },
     summary: () => console.table(summaryRows(events)),
     events: () => [...events],
+    total: () => events.length,
     snapshot: (recent = 30) => ({
-      scenario,
+      recording: state.active,
+      recordingId: state.id,
+      tags: [...state.tags],
+      lockedTags: [...state.locked],
+      tagOptions: [...TAG_PRESETS, ...state.custom],
       total: events.length,
       lateInstall,
-      mediaSession: typeof window.MediaSession === "function",
-      handlers: [...handlers],
+      mediaSession,
+      handlers: [...handlers.keys()],
       summary: summaryRows(events),
       recent: reportRows(events).slice(-recent).reverse(),
     }),
@@ -236,12 +382,11 @@ export function installProbe(
     },
   };
 
-  record({
-    kind: "install",
-    url: location.href,
-    lateInstall,
-    mediaSession: typeof window.MediaSession === "function",
-  });
+  applyTracing();
+  if (state.active) {
+    recordStart("resume");
+    console.info(`[media-probe] recording #${state.id} goes on: ${state.tags.join(", ")}`);
+  }
   if (lateInstall) {
     console.warn(
       "[media-probe] Installed after the page started: Media Session handlers registered before now aren't wrapped, so media keys may look 'native'. Load it at document-start.",
