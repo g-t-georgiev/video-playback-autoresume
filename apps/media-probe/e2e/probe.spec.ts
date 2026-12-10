@@ -9,6 +9,54 @@ test("keeps nothing until a recording starts", async ({ page }) => {
   expect(await page.evaluate(() => window.mediaProbe!.events())).toEqual([]);
 });
 
+test("keeps nothing after a recording stops", async ({ page }) => {
+  await playVideo(page);
+  await startRecording(page);
+  await page.locator("#pause").click();
+  await expect.poll(() => lastPause(page)).toBeDefined();
+
+  await page.evaluate(() => window.mediaProbe!.stop());
+  const total = await page.evaluate(() => window.mediaProbe!.total());
+  await playVideo(page);
+  await page.locator("#pause").click();
+  await page.waitForFunction(() => (document.getElementById("video") as HTMLVideoElement).paused);
+
+  expect(await page.evaluate(() => window.mediaProbe!.total())).toBe(total);
+  expect(await page.evaluate(() => window.mediaProbe!.events().at(-1))).toMatchObject({
+    kind: "recording",
+    state: "stop",
+  });
+});
+
+test("goes on with a recording after a reload", async ({ page }) => {
+  await startRecording(page, ["reload"]);
+  await page.evaluate(() => window.mediaProbe!.exportJson());
+
+  await page.reload();
+  await page.waitForFunction(() => window.mediaProbe !== undefined);
+
+  expect(await page.evaluate(() => window.mediaProbe!.snapshot())).toMatchObject({
+    recording: true,
+    tags: ["reload"],
+  });
+  const resume = await page.evaluate(() =>
+    window.mediaProbe!.events().find((e) => e.kind === "recording" && e.state === "resume"),
+  );
+  expect(resume).toMatchObject({
+    kind: "recording",
+    state: "resume",
+    tags: ["reload"],
+    lateInstall: false,
+  });
+
+  // And keeps recording on the new page.
+  await playVideo(page);
+  await page.locator("#pause").click();
+  await expect
+    .poll(() => lastPause(page))
+    .toMatchObject({ tags: ["reload"], verdict: "user-input" });
+});
+
 test("starts before the page's scripts and sees their Media Session handlers", async ({ page }) => {
   // The page registered its handlers while loading, long before this start.
   await startRecording(page);

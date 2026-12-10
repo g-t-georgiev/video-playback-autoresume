@@ -116,16 +116,17 @@ The e2e tests (`bun run test:e2e`) run the extension in Chromium, and the usersc
 and in WebKit (Safari's engine). They use a fake watch page served under `www.youtube.com`, whose
 own script registers Media Session handlers like YouTube does:
 
-| Case                                   | Result                                                                 |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| Nothing kept before Start              | No events                                                              |
-| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script              |
-| Click on the player                    | `user-input`, call from page script                                    |
-| `pause()` from the console (DevTools)  | `console`                                                              |
-| The page pausing on a timer            | `page-script`, no input                                                |
-| The page's `pause` handler run         | `media-session`                                                        |
-| Popup (extension)                      | Shows the recordings, adds tags, stops the recording                   |
-| Panel (every build)                    | Live state and recordings, tags, start/stop, export; own input ignored |
+| Case                                    | Result                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| Nothing kept before Start or after Stop | No events                                                              |
+| Reload during a recording               | Goes on: a `resume` event, then events with the same tags              |
+| Probe starts before the page's scripts  | Handler registrations seen, attributed to the page script              |
+| Click on the player                     | `user-input`, call from page script                                    |
+| `pause()` from the console (DevTools)   | `console`                                                              |
+| The page pausing on a timer             | `page-script`, no input                                                |
+| The page's `pause` handler run          | `media-session`                                                        |
+| Popup (extension)                       | Shows the recordings, adds tags, stops and starts a recording          |
+| Panel (every build)                     | Live state and recordings, tags, start/stop, export; own input ignored |
 
 The `media-session` case calls the page's handler the way the browser does on a media key.
 Playwright's and DevTools' key events reach the page only as a DOM `keydown`: when tried, no action

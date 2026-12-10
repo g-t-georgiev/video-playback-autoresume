@@ -57,4 +57,11 @@ test("the popup shows the recordings, adds tags and stops the recording", async 
   await popup.locator("#record").click();
   await expect.poll(() => page.evaluate(() => window.mediaProbe!.isRecording())).toBe(false);
   await expect(popup.locator("#recording-state")).toHaveText("Not recording");
+
+  // The tags stay selected: Start records them again.
+  await popup.locator("#record").click();
+  await expect
+    .poll(() => page.evaluate(() => window.mediaProbe!.snapshot()))
+    .toMatchObject({ recording: true, lockedTags: ["e2e", "popup test"] });
+  await expect(popup.locator("#recording-state")).toHaveText(/^Recording #/);
 });
