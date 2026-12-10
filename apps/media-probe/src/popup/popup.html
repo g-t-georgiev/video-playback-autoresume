@@ -14,15 +14,23 @@
 
     <p id="status" class="status" hidden></p>
 
-    <form id="scenario-form">
-      <label for="scenario">Scenario</label>
-      <input id="scenario" name="scenario" placeholder="e.g. media key" autocomplete="off" />
-      <button type="submit">Set</button>
-    </form>
+    <section>
+      <h2>Recording</h2>
+      <div class="recording">
+        <span id="recording-state" class="muted"></span>
+        <button type="button" id="record">Start</button>
+      </div>
+      <div id="chips"></div>
+      <form id="tag-form">
+        <input id="new-tag" name="tag" placeholder="Add a tag, e.g. my test" autocomplete="off" />
+        <button type="submit" title="Add the tag, selected">Add</button>
+      </form>
+    </section>
 
     <section>
       <h2>Summary</h2>
       <div id="summary" class="table"></div>
+      <p class="muted note">An event with several tags counts once in each of them.</p>
     </section>
 
     <section>
@@ -33,7 +41,7 @@
     <footer>
       <button type="button" id="refresh">Refresh</button>
       <button type="button" id="export">Export JSON</button>
-      <button type="button" id="clear" class="danger">Clear</button>
+      <button type="button" id="clear" class="danger">Delete all</button>
     </footer>
   </body>
 </html>

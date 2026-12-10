@@ -23,24 +23,37 @@ test.describe("the in-page panel", () => {
     await expect(panel.getByRole("tabpanel")).toContainText("user-input");
   });
 
-  test("sets the scenario, by preset or typed", async ({ page }) => {
+  test("starts a recording with the selected tags, locks them, and stops", async ({ page }) => {
+    await page.evaluate(() => window.mediaProbe!.stop());
     const panel = page.locator("#media-probe-panel");
     await panel.getByRole("button", { name: /Media probe/ }).click();
+    const start = panel.getByRole("button", { name: "Start", exact: true });
+    await page.evaluate(() => window.mediaProbe!.setTags([]));
+    await expect(start).toBeDisabled();
 
-    await panel.getByRole("button", { name: "media key", exact: true }).click();
-    await expect
-      .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().tags))
-      .toEqual(["media key"]);
+    const mediaKey = panel.getByRole("button", { name: "media key", exact: true });
+    await mediaKey.click();
+    await expect(mediaKey).toHaveAttribute("aria-pressed", "true");
+    await start.click();
+    await expect(panel.locator(".recording-state")).toHaveText(/^Recording #/);
 
+    // The starting tag is locked; others can be added.
+    await expect(mediaKey).toHaveAttribute("aria-disabled", "true");
+    // Playwright won't click an `aria-disabled` element: dispatch it, as a user's click would.
+    await mediaKey.dispatchEvent("click");
     await panel.getByRole("textbox").fill("my own test");
-    await panel.getByRole("button", { name: "Set", exact: true }).click();
+    await panel.getByRole("button", { name: "Add", exact: true }).click();
     await expect
       .poll(() => page.evaluate(() => window.mediaProbe!.snapshot().tags))
-      .toEqual(["my own test"]);
+      .toEqual(["media key", "my own test"]);
 
-    // Pauses are labeled with it.
+    // Pauses are labeled with them.
     await page.locator("#pause").click();
-    await expect.poll(() => lastPause(page)).toMatchObject({ tags: ["my own test"] });
+    await expect.poll(() => lastPause(page)).toMatchObject({ tags: ["media key", "my own test"] });
+
+    await panel.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(panel.locator(".recording-state")).toHaveText("Not recording");
+    await expect(mediaKey).toHaveAttribute("aria-disabled", "false");
   });
 
   test("using it isn't taken for the user's input, nor for YouTube's shortcuts", async ({

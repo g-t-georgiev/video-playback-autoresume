@@ -1,6 +1,7 @@
 import type { Snapshot } from "../probe";
 import { injectionResult } from "./injection";
 import { renderTable } from "./table";
+import { TagChips } from "../tag-chips";
 
 /** The few extension APIs the popup needs (`browser` in Firefox and Safari, `chrome` in Chromium). */
 interface ExtensionApi {
@@ -48,6 +49,16 @@ async function inPage<A extends unknown[], R>(
   return injectionResult<R>(injection);
 }
 
+/** The page's last snapshot, for the buttons. */
+let current: Snapshot | null = null;
+
+function setTags(tags: string[]): void {
+  void inPage((tags: string[]) => window.mediaProbe?.setTags(tags), tags).then(refresh);
+}
+
+const chips = new TagChips(setTags);
+$("chips").replaceWith(chips.element);
+
 async function refresh(): Promise<void> {
   let snapshot: Snapshot | null | undefined;
   try {
@@ -57,6 +68,7 @@ async function refresh(): Promise<void> {
   }
 
   if (!snapshot) {
+    current = null;
     showStatus(
       snapshot === null
         ? "The probe isn't running in this tab. Reload the page."
@@ -65,6 +77,7 @@ async function refresh(): Promise<void> {
     $("summary").replaceChildren();
     $("recent").replaceChildren();
     $("total").textContent = "";
+    $<HTMLButtonElement>("record").disabled = true;
     return;
   }
 
@@ -74,15 +87,36 @@ async function refresh(): Promise<void> {
       : null,
   );
   $("total").textContent = `${snapshot.total} events`;
-  $<HTMLInputElement>("scenario").value = snapshot.tags.join(", ");
+  current = snapshot;
+  const recordingState = $("recording-state");
+  recordingState.textContent = snapshot.recording
+    ? `Recording #${snapshot.recordingId}`
+    : "Not recording";
+  recordingState.dataset.recording = String(snapshot.recording);
+  const record = $<HTMLButtonElement>("record");
+  record.textContent = snapshot.recording ? "Stop" : "Start";
+  record.disabled = !snapshot.recording && snapshot.tags.length === 0;
+  record.title = record.disabled ? "Select at least one tag to start" : "";
+  chips.update(snapshot);
   $("summary").replaceChildren(renderTable(snapshot.summary));
   $("recent").replaceChildren(renderTable(snapshot.recent));
 }
 
-$("scenario-form").addEventListener("submit", (event) => {
+$("record").addEventListener("click", () => {
+  if (!current) return;
+  void inPage((tags: string[]) => {
+    const probe = window.mediaProbe;
+    if (probe?.isRecording()) probe.stop();
+    else probe?.start(tags);
+  }, current.tags).then(refresh);
+});
+
+$("tag-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const label = $<HTMLInputElement>("scenario").value;
-  void inPage((value: string) => window.mediaProbe?.mark(value), label).then(refresh);
+  const input = $<HTMLInputElement>("new-tag");
+  if (!current || !input.value.trim()) return;
+  setTags([...current.tags, input.value]);
+  input.value = "";
 });
 
 $("refresh").addEventListener("click", () => void refresh());

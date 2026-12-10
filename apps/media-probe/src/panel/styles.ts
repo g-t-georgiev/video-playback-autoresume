@@ -14,7 +14,8 @@ export const PANEL_CSS = `
   --chip: light-dark(#f2f2f2, #2c2c2c);
   --accent: #3ea6ff;
   --warn-bg: light-dark(#fff4e0, #3a2c12);
-  --live: #2ba640;
+  --live: #e5484d;
+  --off: light-dark(#9e9e9e, #757575);
   font: 13px/1.4 system-ui, sans-serif;
   color: var(--fg);
 }
@@ -47,8 +48,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--live);
+  background: var(--off);
 }
+.dot[data-recording="true"] { background: var(--live); }
 
 .panel {
   display: flex;
@@ -116,9 +118,23 @@ form input {
   background: transparent;
 }
 
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.recording { display: flex; align-items: center; gap: 8px; }
+.recording-state { color: var(--muted); margin-right: auto; }
+.recording-state[data-recording="true"] { color: var(--live); font-weight: 600; }
+.record:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .chips button { font-size: 12px; padding: 2px 8px; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The tags the recording started with: selected, but locked until it stops. */
+.chips button[aria-disabled="true"] {
+  cursor: not-allowed;
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 
 [role="tablist"] { display: flex; gap: 4px; margin-bottom: 6px; }
 [role="tab"][aria-selected="true"] { border-color: var(--accent); color: var(--accent); }

@@ -11,7 +11,8 @@ import {
   vi,
 } from "vite-plus/test";
 import { installProbe, type MediaProbe } from "../probe";
-import { isProbeUi, PANEL_STATE_KEY, ProbePanel, SCENARIO_PRESETS } from "./panel";
+import { LOCKED_TITLE } from "../tag-chips";
+import { isProbeUi, MULTI_TAG_NOTE, PANEL_STATE_KEY, ProbePanel } from "./panel";
 
 describe("ProbePanel", () => {
   let tracker: MediaIntentTracker;
@@ -39,8 +40,9 @@ describe("ProbePanel", () => {
     vi.useFakeTimers();
     vi.spyOn(console, "info").mockImplementation(() => {});
     localStorage.removeItem(PANEL_STATE_KEY);
+    probe.stop();
     probe.clear();
-    probe.mark();
+    probe.setTags([]);
     panel = new ProbePanel(probe);
     document.body.append(panel.host);
   });
@@ -70,19 +72,58 @@ describe("ProbePanel", () => {
     expect(panel.isOpen).toBe(false);
   });
 
-  it("starts a recording from the field or a preset, and stops it", () => {
+  const chip = (tag: string) => $<HTMLButtonElement>(`.chips [data-tag="${tag}"]`);
+  const pressed = (tag: string) => chip(tag).getAttribute("aria-pressed") === "true";
+  const locked = (tag: string) => chip(tag).getAttribute("aria-disabled") === "true";
+
+  it("starts a recording only with a tag selected", () => {
+    panel.open();
+    expect(button("Start").disabled).toBe(true);
+
+    chip("media key").click();
+    expect(pressed("media key")).toBe(true);
+    expect(button("Start").disabled).toBe(false);
+
+    button("Start").click();
+    expect(probe.snapshot()).toMatchObject({ recording: true, tags: ["media key"] });
+    expect($(".recording-state").textContent).toMatch(/^Recording #\d+$/);
+    expect($(".launcher .dot").dataset.recording).toBe("true");
+
+    button("Stop").click();
+    expect(probe.isRecording()).toBe(false);
+    expect($(".recording-state").textContent).toBe("Not recording");
+  });
+
+  it("locks the tags a recording started with, and toggles the others", () => {
+    panel.open();
+    chip("media key").click();
+    button("Start").click();
+
+    expect(locked("media key")).toBe(true);
+    expect(chip("media key").title).toBe(LOCKED_TITLE);
+    chip("media key").click();
+    expect(probe.snapshot().tags).toEqual(["media key"]);
+
+    chip("click").click();
+    expect(probe.snapshot().tags).toEqual(["media key", "click"]);
+    expect(locked("click")).toBe(false);
+    chip("click").click();
+    expect(probe.snapshot().tags).toEqual(["media key"]);
+
+    button("Stop").click();
+    expect(locked("media key")).toBe(false);
+    expect(pressed("media key")).toBe(true);
+  });
+
+  it("adds a typed tag as a selected chip", () => {
     panel.open();
 
-    $<HTMLInputElement>("input").value = "my test";
+    $<HTMLInputElement>("input").value = " My Test ";
     $<HTMLFormElement>("form").requestSubmit();
-    expect(probe.snapshot()).toMatchObject({ recording: true, tags: ["my test"] });
 
-    button(SCENARIO_PRESETS[2]).click();
-    expect(probe.snapshot().tags).toEqual(["media key"]);
-    expect(button("media key").getAttribute("aria-pressed")).toBe("true");
-
-    button("Clear").click();
-    expect(probe.isRecording()).toBe(false);
+    expect(pressed("my test")).toBe(true);
+    expect(probe.snapshot()).toMatchObject({ recording: false, tags: ["my test"] });
+    expect($<HTMLInputElement>("input").value).toBe("");
   });
 
   it("shows what's going on now, and updates as events come in", async () => {
@@ -114,6 +155,8 @@ describe("ProbePanel", () => {
     expect(button("Summary").getAttribute("aria-selected")).toBe("true");
     const row = $$(".table tbody tr").find((tr) => tr.textContent?.includes("summary test"));
     expect(row?.textContent).toContain("pause");
+    expect($(".note").hidden).toBe(false);
+    expect($(".note").textContent).toBe(MULTI_TAG_NOTE);
   });
 
   it("keeps typing in it away from the page's shortcuts and the tracker", () => {
@@ -145,9 +188,9 @@ describe("ProbePanel", () => {
     probe.mark("export");
     createPlayerDom().video.pause();
     vi.stubGlobal("confirm", vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
-    button("Clear all").click();
+    button("Delete all").click();
     expect(probe.events().length).toBeGreaterThan(0);
-    button("Clear all").click();
+    button("Delete all").click();
     expect(probe.events()).toEqual([]);
   });
 
