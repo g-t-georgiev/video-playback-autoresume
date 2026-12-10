@@ -234,13 +234,37 @@ One PR into `dev`, one commit per step, with each step's tests passing:
   earlier tests keep their `document` listeners, and would otherwise write into the next test's
   storage.
 
+## Follow-ups (implemented)
+
+These were open points; they're now part of the branch.
+
+### Automatic stop
+
+- **Opt-in, off by default.** The "Continue watching?" scenario needs a recording left running for
+  hours, so stopping on its own by default would lose it.
+- **Stops after a chosen time without activity**: 5, 15 or 60 minutes, picked next to Start/Stop
+  in the panel and popup, or `start(tags, { autoStopMinutes })` from the console.
+- **Activity** is any play/pause, input, Media Session action or `play()`/`pause()` call. Page
+  events (focus, visibility) and tag changes don't count.
+- **The stop event says why**: `reason: "auto"` (after `idleMinutes`), or `"user"`.
+- **The setting is kept** with the recording state, and the timer starts again on a reload during
+  a recording.
+
+### Expected verdict per preset
+
+- **Each preset tag has the verdicts the README expects** (e.g. `media key` → `media-session`,
+  `ad / video end` → `page-script` or `native`). Presets the README marks `?` (unplug headphones,
+  another tab's audio) and custom tags have none.
+- **Judged per tag, which settles several tags at once**: grouping is already per tag, so each
+  tag's row is judged by its own expectation. An event tagged `click` + `media key` with a
+  `media-session` verdict passes for `media key` and fails for `click`.
+- **Summary:** `expected` and `as expected` (how many of the row's events got an expected verdict)
+  for tags that have an expectation.
+- **Report:** each row in a tag's group gets `as expected` (`yes`/`no`), when the tag has one.
+
 ## Open points
 
 - **Deselecting the last tag to stop.** Instead of locking the starting tags, toggling off the
   last selected tag could stop the recording, which amounts to the same thing as Stop. The lock
   was chosen for now; worth revisiting after using it.
-
-- **Automatic stop** after a set time without activity. Left out for now; easy to add on top of
-  `stop()`.
-- **Expected verdict per preset**, taken from the README table, to show pass/fail. It needs a way to
-  decide which tag sets an expected verdict when several are selected. It's a follow-up.
+- **Checks by hand** in Firefox on live YouTube (see [Checks](#checks)).
