@@ -2,6 +2,7 @@ export { classifyStack, parseFrames, type CallOrigin, type CallSite } from "./st
 export {
   MediaIntentTracker,
   type Assessment,
+  type CallMode,
   type IntentSignal,
   type MediaIntentTrackerOptions,
   type MediaMethod,
