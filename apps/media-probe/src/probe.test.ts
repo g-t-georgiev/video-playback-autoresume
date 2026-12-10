@@ -2,7 +2,8 @@ import { MediaIntentTracker } from "@vpa/media-intent";
 import { createPlayerDom, showConfirmDialog } from "@vpa/youtube/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { isMediaEvent, type ProbeEvent } from "./events";
-import { installProbe, STORAGE_KEY, type MediaProbe } from "./probe";
+import { installProbe, type MediaProbe } from "./probe";
+import { EventStore, INDEX_KEY } from "./storage";
 
 /** A minimal Media Session, as happy-dom has none: handlers run on `trigger()`. */
 class FakeMediaSession {
@@ -98,7 +99,7 @@ describe("installProbe", () => {
     probe.mark("persisted");
     const exported = JSON.parse(probe.exportJson()) as ProbeEvent[];
 
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as ProbeEvent[];
+    const stored = new EventStore<ProbeEvent>(localStorage).events;
     expect(stored.at(-1)).toMatchObject({ kind: "scenario", scenario: "persisted" });
     expect(exported).toEqual(stored);
   });
@@ -110,6 +111,6 @@ describe("installProbe", () => {
     probe.clear();
 
     expect(probe.events()).toEqual([]);
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(INDEX_KEY)).toBeNull();
   });
 });

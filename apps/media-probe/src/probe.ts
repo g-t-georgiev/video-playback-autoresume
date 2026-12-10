@@ -2,6 +2,7 @@ import type { MediaIntentTracker } from "@vpa/media-intent";
 import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import type { EventData, ProbeEvent } from "./events";
 import { reportRows, summaryRows, type Row } from "./report";
+import { EventStore } from "./storage";
 
 /** What the popup shows, read from the page in one call. */
 export interface Snapshot {
@@ -44,8 +45,6 @@ declare global {
   }
 }
 
-export const STORAGE_KEY = "media-probe:events";
-const MAX_EVENTS = 5000;
 const MAX_FRAMES = 8;
 const LIFECYCLE_EVENTS = ["ended", "emptied"] as const;
 
@@ -61,14 +60,6 @@ export function describe(target: EventTarget | null): string {
   return `${target.tagName.toLowerCase()}${id}${classes}`;
 }
 
-function load(storage: Storage): ProbeEvent[] {
-  try {
-    return JSON.parse(storage.getItem(STORAGE_KEY) ?? "[]") as ProbeEvent[];
-  } catch {
-    return [];
-  }
-}
-
 /**
  * Records what `tracker` sees, plus every play/pause with its verdict and the
  * page's state, into `storage` (the site's `localStorage`, so events survive
@@ -81,7 +72,8 @@ export function installProbe(
   if (window.mediaProbe) return window.mediaProbe;
 
   const session = Date.now().toString(36);
-  const events = load(storage);
+  const store = new EventStore<ProbeEvent>(storage);
+  const events = store.events;
   const mediaIds = new WeakMap<HTMLMediaElement, number>();
   let nextMediaId = 1;
   let scenario: string | null = null;
@@ -102,18 +94,12 @@ export function installProbe(
   const save = () => {
     clearTimeout(saveTimer);
     saveTimer = undefined;
-    if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(events));
-    } catch {
-      // Over quota: keep the newer half.
-      events.splice(0, events.length >> 1);
-    }
+    store.flush();
   };
 
   const record = (data: EventData): void => {
     const activation = navigator.userActivation;
-    events.push({
+    store.append({
       session,
       at: new Date().toISOString(),
       t: Math.round(performance.now()),
@@ -238,8 +224,9 @@ export function installProbe(
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
     clear() {
-      events.length = 0;
-      storage.removeItem(STORAGE_KEY);
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
+      store.clear();
       console.info("[media-probe] cleared");
       notify();
     },
