@@ -96,8 +96,8 @@ mediaProbe.clear();
 ## Scenarios to record
 
 Record each one with its tag, repeat it a few times, in the foreground and in the background (another tab,
-minimized window, another window focused), then compare the summary with the expectation: for these presets, its **as expected** column
-counts the matches.
+minimized window, another window focused), then compare the summary with the expectation: for
+these presets, its **as expected** column counts the matches.
 
 | Scenario                                                          | Expected verdict                 |
 | ----------------------------------------------------------------- | -------------------------------- |
