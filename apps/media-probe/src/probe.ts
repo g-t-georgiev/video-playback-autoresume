@@ -15,6 +15,8 @@ export interface Snapshot {
   tags: string[];
   /** The tags the running recording started with, which stay until it stops. */
   lockedTags: string[];
+  /** Stop after this many minutes without activity, or `null` to record until Stop. */
+  autoStopMinutes: number | null;
   /** Every tag to offer: the presets, then the ones typed in. */
   tagOptions: string[];
   total: number;
@@ -28,6 +30,11 @@ export interface Snapshot {
   recent: Row[];
 }
 
+export interface StartOptions {
+  /** See `setAutoStop`. Leave it out to keep the current setting. */
+  autoStopMinutes?: number | null;
+}
+
 /** The console API, on `window.mediaProbe`. */
 export interface MediaProbe {
   /**
@@ -35,7 +42,7 @@ export interface MediaProbe {
    * `start(["media key"])`. Those tags stay until `stop()`. Starting during a
    * recording stops it first.
    */
-  start(tags: readonly string[]): void;
+  start(tags: readonly string[], options?: StartOptions): void;
   /** Stops recording: nothing more is kept, but what's recorded stays. */
   stop(): void;
   /**
@@ -44,6 +51,11 @@ export interface MediaProbe {
    */
   setTags(tags: readonly string[]): void;
   isRecording(): boolean;
+  /**
+   * Stops recordings after `minutes` without activity (play/pause, input, media keys, calls),
+   * or never with `null` (the default). Kept for the next recordings; restarts the wait.
+   */
+  setAutoStop(minutes: number | null): void;
   /** Shortcut: `mark("media key")` starts a recording with that one tag, `mark()` stops it. */
   mark(label?: string): void;
   /** Prints the recorded play/pause events as a table per tag. */
@@ -75,6 +87,8 @@ declare global {
 export const STATE_KEY = "media-probe:recording";
 const MAX_FRAMES = 8;
 const LIFECYCLE_EVENTS = ["ended", "emptied"] as const;
+/** What counts as activity for the automatic stop. */
+const ACTIVITY_KINDS = new Set<EventData["kind"]>(["media", "input", "action", "call"]);
 
 interface RecordingState {
   active: boolean;
@@ -84,6 +98,7 @@ interface RecordingState {
   locked: string[];
   /** Tags typed in, offered after the presets. */
   custom: string[];
+  autoStopMinutes: number | null;
 }
 
 /** Short `tag#id.class` description of an element. */
@@ -99,7 +114,14 @@ export function describe(target: EventTarget | null): string {
 }
 
 function loadState(storage: Storage): RecordingState {
-  const fallback: RecordingState = { active: false, id: 0, tags: [], locked: [], custom: [] };
+  const fallback: RecordingState = {
+    active: false,
+    id: 0,
+    tags: [],
+    locked: [],
+    custom: [],
+    autoStopMinutes: null,
+  };
   try {
     const state = { ...fallback, ...JSON.parse(storage.getItem(STATE_KEY) ?? "{}") };
     // A recording can't run without a tag.
@@ -109,6 +131,10 @@ function loadState(storage: Storage): RecordingState {
     return fallback;
   }
 }
+
+/** A positive number of minutes, or `null` for no automatic stop. */
+const autoStop = (minutes: number | null): number | null =>
+  typeof minutes === "number" && minutes > 0 ? minutes : null;
 
 const handlerInfo = (action: string, site: CallSite | null): HandlerInfo => ({
   action,
@@ -140,6 +166,7 @@ export function installProbe(
   const mediaIds = new WeakMap<HTMLMediaElement, number>();
   let nextMediaId = 1;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -192,6 +219,37 @@ export function installProbe(
       ...data,
     });
     saveTimer ??= setTimeout(save, 1000);
+    if (ACTIVITY_KINDS.has(data.kind)) armAutoStop();
+    notify();
+  };
+
+  /** (Re)starts the wait for the automatic stop, if one is set. */
+  const armAutoStop = () => {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+    const minutes = state.autoStopMinutes;
+    if (!state.active || minutes === null) return;
+    idleTimer = setTimeout(() => stopRecording("auto"), minutes * 60_000);
+  };
+
+  const stopRecording = (reason: "user" | "auto") => {
+    if (!state.active) return;
+
+    record({
+      kind: "recording",
+      state: "stop",
+      reason,
+      ...(reason === "auto" ? { idleMinutes: state.autoStopMinutes ?? undefined } : {}),
+    });
+    // The tags stay selected, to record the same again.
+    Object.assign(state, { active: false, locked: [] });
+    saveState();
+    applyTracing();
+    armAutoStop();
+    save();
+    console.info(
+      `[media-probe] stopped recording #${state.id}${reason === "auto" ? " (no activity)" : ""}`,
+    );
     notify();
   };
 
@@ -294,28 +352,26 @@ export function installProbe(
   };
 
   const probe: MediaProbe = {
-    start(tags) {
+    start(tags, options = {}) {
       const clean = normalizeTags(tags);
       if (clean.length === 0) throw new Error("[media-probe] Pick at least one tag to record.");
       if (state.active) probe.stop();
 
       learn(clean);
       Object.assign(state, { active: true, id: state.id + 1, tags: clean, locked: clean });
+      if (options.autoStopMinutes !== undefined)
+        state.autoStopMinutes = autoStop(options.autoStopMinutes);
       saveState();
       applyTracing();
       recordStart("start");
+      armAutoStop();
       console.info(`[media-probe] recording #${state.id}: ${clean.join(", ")}`);
     },
-    stop() {
-      if (!state.active) return;
-
-      record({ kind: "recording", state: "stop" });
-      // The tags stay selected, to record the same again.
-      Object.assign(state, { active: false, locked: [] });
+    stop: () => stopRecording("user"),
+    setAutoStop(minutes) {
+      state.autoStopMinutes = autoStop(minutes);
       saveState();
-      applyTracing();
-      save();
-      console.info(`[media-probe] stopped recording #${state.id}`);
+      armAutoStop();
       notify();
     },
     setTags(tags) {
@@ -349,6 +405,7 @@ export function installProbe(
       recordingId: state.id,
       tags: [...state.tags],
       lockedTags: [...state.locked],
+      autoStopMinutes: state.autoStopMinutes,
       tagOptions: [...TAG_PRESETS, ...state.custom],
       total: events.length,
       lateInstall,
@@ -385,6 +442,7 @@ export function installProbe(
   applyTracing();
   if (state.active) {
     recordStart("resume");
+    armAutoStop();
     console.info(`[media-probe] recording #${state.id} goes on: ${state.tags.join(", ")}`);
   }
   if (lateInstall) {

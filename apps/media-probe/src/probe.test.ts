@@ -206,6 +206,79 @@ describe("installProbe", () => {
     expect(tracker.calls).toBe("track");
   });
 
+  describe("automatic stop", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("is off by default", () => {
+      probe.start(["prompt"]);
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+
+      expect(probe.isRecording()).toBe(true);
+      expect(probe.snapshot().autoStopMinutes).toBeNull();
+    });
+
+    it("stops after the chosen minutes without activity, and says why", () => {
+      const { video } = createPlayerDom();
+      probe.start(["click"], { autoStopMinutes: 5 });
+
+      vi.advanceTimersByTime(4 * 60_000);
+      video.pause();
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(probe.isRecording()).toBe(true);
+
+      vi.advanceTimersByTime(60_000);
+      expect(probe.isRecording()).toBe(false);
+      expect(probe.events().at(-1)).toMatchObject({
+        kind: "recording",
+        state: "stop",
+        reason: "auto",
+        idleMinutes: 5,
+      });
+    });
+
+    it("doesn't count page events and tag changes as activity", () => {
+      probe.start(["click"], { autoStopMinutes: 1 });
+
+      vi.advanceTimersByTime(30_000);
+      document.dispatchEvent(new Event("visibilitychange"));
+      probe.setTags(["prompt"]);
+      vi.advanceTimersByTime(30_000);
+
+      expect(probe.isRecording()).toBe(false);
+    });
+
+    it("keeps the setting for the next recordings, and can be turned off", () => {
+      probe.setAutoStop(1);
+      probe.start(["a"]);
+      probe.stop();
+      expect(probe.events().at(-1)).toMatchObject({ state: "stop", reason: "user" });
+
+      probe.start(["b"]);
+      probe.setAutoStop(null);
+      vi.advanceTimersByTime(2 * 60_000);
+
+      expect(probe.isRecording()).toBe(true);
+      probe.setAutoStop(0);
+      expect(probe.snapshot().autoStopMinutes).toBeNull();
+    });
+
+    it("waits again after a reload during a recording", () => {
+      probe.start(["click"], { autoStopMinutes: 1 });
+      unload();
+
+      load();
+      vi.advanceTimersByTime(60_000);
+
+      expect(probe.isRecording()).toBe(false);
+    });
+  });
+
   it("summarizes per tag for the panel and popup", () => {
     const { video } = createPlayerDom();
     probe.start(["timer"]);

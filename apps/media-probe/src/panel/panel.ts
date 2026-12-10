@@ -1,6 +1,7 @@
 import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import { renderTable } from "../popup/table";
 import type { MediaProbe } from "../probe";
+import { AutoStopSelect } from "../auto-stop";
 import { TagChips } from "../tag-chips";
 import { PANEL_CSS } from "./styles";
 
@@ -70,6 +71,10 @@ export class ProbePanel {
   });
   readonly #chips = new TagChips((tags) => {
     this.probe.setTags(tags);
+    this.render();
+  });
+  readonly #autoStop = new AutoStopSelect((minutes) => {
+    this.probe.setAutoStop(minutes);
     this.render();
   });
   readonly #tabs = new Map<Tab, HTMLButtonElement>();
@@ -159,6 +164,7 @@ export class ProbePanel {
     this.#record.disabled = !recording && snapshot.tags.length === 0;
     this.#record.title = this.#record.disabled ? "Select at least one tag to start" : "";
     this.#chips.update(snapshot);
+    this.#autoStop.update(snapshot.autoStopMinutes);
 
     for (const [name, button] of this.#tabs)
       button.setAttribute("aria-selected", String(name === tab));
@@ -228,6 +234,7 @@ export class ProbePanel {
       "div",
       { className: "recording" },
       this.#recordingState,
+      this.#autoStop.element,
       this.#record,
     );
 

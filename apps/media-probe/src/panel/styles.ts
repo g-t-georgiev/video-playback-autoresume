@@ -23,7 +23,14 @@ export const PANEL_CSS = `
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--chip);
+  padding: 2px 4px;
+  font-size: 12px;
+}
 
 button {
   cursor: pointer;

@@ -115,6 +115,19 @@ describe("ProbePanel", () => {
     expect(pressed("media key")).toBe(true);
   });
 
+  it("sets the automatic stop", () => {
+    panel.open();
+    const select = $<HTMLSelectElement>("select");
+
+    select.value = "15";
+    select.dispatchEvent(new Event("change"));
+
+    expect(probe.snapshot().autoStopMinutes).toBe(15);
+    probe.setAutoStop(null);
+    panel.render();
+    expect(select.value).toBe("");
+  });
+
   it("adds a typed tag as a selected chip", () => {
     panel.open();
 

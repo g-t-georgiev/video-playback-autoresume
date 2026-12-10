@@ -45,7 +45,13 @@ export type EventData =
       /** The handlers registered at that moment, even ones registered before the start. */
       handlers: HandlerInfo[];
     }
-  | { kind: "recording"; state: "stop" }
+  | {
+      kind: "recording";
+      state: "stop";
+      /** `auto`: no activity for `idleMinutes` (see `autoStopMinutes`). */
+      reason: "user" | "auto";
+      idleMinutes?: number;
+    }
   /** The tags changed during a recording: the new ones are in `tags`. */
   | { kind: "tags" }
   | { kind: "page"; type: string }

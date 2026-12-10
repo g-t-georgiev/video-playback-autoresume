@@ -1,6 +1,7 @@
 import type { Snapshot } from "../probe";
 import { injectionResult } from "./injection";
 import { renderTable } from "./table";
+import { AutoStopSelect } from "../auto-stop";
 import { TagChips } from "../tag-chips";
 
 /** The few extension APIs the popup needs (`browser` in Firefox and Safari, `chrome` in Chromium). */
@@ -59,6 +60,13 @@ function setTags(tags: string[]): void {
 const chips = new TagChips(setTags);
 $("chips").replaceWith(chips.element);
 
+const autoStop = new AutoStopSelect((minutes) => {
+  void inPage((minutes: number | null) => window.mediaProbe?.setAutoStop(minutes), minutes).then(
+    refresh,
+  );
+});
+$("auto-stop").replaceWith(autoStop.element);
+
 async function refresh(): Promise<void> {
   let snapshot: Snapshot | null | undefined;
   try {
@@ -98,6 +106,7 @@ async function refresh(): Promise<void> {
   record.disabled = !snapshot.recording && snapshot.tags.length === 0;
   record.title = record.disabled ? "Select at least one tag to start" : "";
   chips.update(snapshot);
+  autoStop.update(snapshot.autoStopMinutes);
   $("summary").replaceChildren(renderTable(snapshot.summary));
   $("recent").replaceChildren(renderTable(snapshot.recent));
 }
