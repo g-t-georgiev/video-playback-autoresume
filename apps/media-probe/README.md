@@ -43,7 +43,13 @@ Session handlers YouTube registers while loading (media keys would then look `na
   `youtube.com##+js(user-media-probe.js)`.
 
 Only one probe runs per page if several are installed. Events are kept in the site's
-`localStorage` (up to 5000), so they survive reloads, and go if you clear YouTube's site data.
+`localStorage` (up to 5000, in chunks of 250), so they survive reloads, and go if you clear
+YouTube's site data.
+
+The probe **records only between Start and Stop**. Its hooks are installed from the page's start
+all the same, so a recording started later still sees the Media Session handlers YouTube registered
+while loading, but until then they do as little as they can: nothing is kept, and `play()`/`pause()`
+stacks aren't captured. A running recording, and its tags, go on after a reload.
 
 ## Use
 
@@ -52,30 +58,39 @@ left of a YouTube page. It shows, live:
 
 - **Now**: whether the page is shown and focused, the video playing or paused, the "Continue
   watching?" prompt, and which Media Session handlers YouTube registered (media keys need `pause`).
-- **Scenario**: type what you're about to test and **Set**, or click a preset (media key, OS media
-  panel, headset button…); every event is labeled with it until you **Clear** it.
+- **Recording**: select one or more tags for what you're about to test (presets such as media key,
+  OS media panel, headset button…, or type your own and **Add** it), then **Start**. Every event is
+  labeled with the selected tags. During a recording, the tags it started with are grayed out and
+  stay until you **Stop**; you can still add others, and toggle those off again.
 - **Latest play/pause** and **Summary**: the verdicts as they come in.
-- **Export JSON** saves everything, stacks included; **Clear all** deletes it.
+- **Export JSON** saves everything, stacks included; **Delete all** deletes it.
+
+The summary and the report group events **per tag**: an event with several tags counts once in
+each of them, so the summary's totals can add up to more than the number of events.
 
 Clicks and typing on the panel aren't recorded as input and don't reach YouTube's shortcuts, so
-they don't skew the verdicts. <kbd>Esc</kbd> or **–** collapses it; it remembers being open.
+they don't skew the verdicts. <kbd>Esc</kbd> or **–** collapses it; it remembers being open. Its
+launcher's dot is red while recording.
 
-**Popup** (extension): click the toolbar icon on a YouTube tab: the same scenario field, summary and
+**Popup** (extension): click the toolbar icon on a YouTube tab: the same tags, Start/Stop, summary and
 latest events, updated on **Refresh**.
 
 **Console** (every build):
 
 ```js
-mediaProbe.mark("media key"); // label what you're about to do; mark() clears it
-mediaProbe.report(); // table of play/pause events with their verdicts
-mediaProbe.summary(); // verdict counts per scenario, and how often activation was active
+mediaProbe.start(["media key", "background"]); // record, with tags for what you're about to do
+mediaProbe.setTags(["media key", "background", "bluetooth"]); // add tags; the starting ones stay
+mediaProbe.stop(); // stop recording; what's recorded stays
+mediaProbe.mark("media key"); // shortcut: start with one tag; mark() stops
+mediaProbe.report(); // tables of play/pause events with their verdicts, per tag
+mediaProbe.summary(); // verdict counts per tag, and how often activation was active
 mediaProbe.download(); // all events as JSON
 mediaProbe.clear();
 ```
 
 ## Scenarios to record
 
-Mark each one, repeat it a few times, in the foreground and in the background (another tab,
+Record each one with its tag, repeat it a few times, in the foreground and in the background (another tab,
 minimized window, another window focused), then compare the summary with the expectation.
 
 | Scenario                                                          | Expected verdict                 |
@@ -101,15 +116,16 @@ The e2e tests (`bun run test:e2e`) run the extension in Chromium, and the usersc
 and in WebKit (Safari's engine). They use a fake watch page served under `www.youtube.com`, whose
 own script registers Media Session handlers like YouTube does:
 
-| Case                                   | Result                                                         |
-| -------------------------------------- | -------------------------------------------------------------- |
-| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script      |
-| Click on the player                    | `user-input`, call from page script                            |
-| `pause()` from the console (DevTools)  | `console`                                                      |
-| The page pausing on a timer            | `page-script`, no input                                        |
-| The page's `pause` handler run         | `media-session`                                                |
-| Popup (extension)                      | Shows the recordings, sets the scenario                        |
-| Panel (every build)                    | Live state and recordings, scenario, export; own input ignored |
+| Case                                   | Result                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| Nothing kept before Start              | No events                                                              |
+| Probe starts before the page's scripts | Handler registrations seen, attributed to the page script              |
+| Click on the player                    | `user-input`, call from page script                                    |
+| `pause()` from the console (DevTools)  | `console`                                                              |
+| The page pausing on a timer            | `page-script`, no input                                                |
+| The page's `pause` handler run         | `media-session`                                                        |
+| Popup (extension)                      | Shows the recordings, adds tags, stops the recording                   |
+| Panel (every build)                    | Live state and recordings, tags, start/stop, export; own input ignored |
 
 The `media-session` case calls the page's handler the way the browser does on a media key.
 Playwright's and DevTools' key events reach the page only as a DOM `keydown`: when tried, no action

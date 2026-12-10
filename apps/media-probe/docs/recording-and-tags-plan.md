@@ -1,6 +1,7 @@
 # Plan: start/stop recording and multi-tag labels
 
-Status: proposed. Not implemented yet.
+Status: implemented on `feat/media-probe-recording-tags`. Where the code differs from this plan,
+see [Changes during implementation](#changes-during-implementation).
 
 ## Why
 
@@ -213,7 +214,31 @@ One PR into `dev`, one commit per step, with each step's tests passing:
   - start a recording long after load, then press a media key: the verdict is `media-session`,
     not `native`.
 
+## Changes during implementation
+
+- **Custom tags are kept in the probe's recording state**, not the panel's, so the panel and the
+  popup offer the same ones (inferred decision 8). They're added with an **Add** button next to the
+  field, as well as Enter. There's no way to forget one yet.
+- **The selected tags live in the probe too.** Clicking chips while not recording sets the tags
+  for the next recording (`setTags` works in both states), and the tags stay selected after Stop,
+  so the same test can be recorded again with one click.
+- **A page loaded during a recording records a `recording` event with `state: "resume"`**, with
+  the same details as `start`, since a new page load has a new session and new handlers.
+- **The panel section is called "Recording"**, not "Tags" (inferred decision 20): it holds the
+  state, Start/Stop, the chips and the field.
+- **Locked chips use `aria-disabled`**, not `disabled`, so they stay focusable and show why on
+  hover. Playwright won't click such an element, so the e2e test dispatches the click.
+- **Two small API additions:** `isRecording()`, and `total()`, which the collapsed panel reads
+  instead of building a snapshot.
+- **Unit tests give each probe its own in-memory `Storage`** (`src/memory-storage.ts`): probes from
+  earlier tests keep their `document` listeners, and would otherwise write into the next test's
+  storage.
+
 ## Open points
+
+- **Deselecting the last tag to stop.** Instead of locking the starting tags, toggling off the
+  last selected tag could stop the recording, which amounts to the same thing as Stop. The lock
+  was chosen for now; worth revisiting after using it.
 
 - **Automatic stop** after a set time without activity. Left out for now; easy to add on top of
   `stop()`.
