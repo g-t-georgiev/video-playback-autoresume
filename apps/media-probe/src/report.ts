@@ -1,5 +1,5 @@
 import { isMediaEvent, type MediaEvent, type ProbeEvent } from "./events";
-import { UNTAGGED } from "./tags";
+import { expectationFor, UNTAGGED } from "./tags";
 
 export type Row = Record<string, string | number | boolean | null>;
 
@@ -45,7 +45,12 @@ export function reportGroups(events: readonly ProbeEvent[]): ReportGroup[] {
     for (const tag of groupsOf(e)) {
       let rows = groups.get(tag);
       if (!rows) groups.set(tag, (rows = []));
-      rows.push(row);
+      const expected = expectationFor(tag, e.type);
+      rows.push(
+        expected
+          ? { ...row, "as expected": expected.verdicts.includes(e.verdict) ? "yes" : "no" }
+          : row,
+      );
     }
   }
   return [...groups].map(([tag, rows]) => ({ tag, rows }));
@@ -55,20 +60,38 @@ export function reportGroups(events: readonly ProbeEvent[]): ReportGroup[] {
  * Per tag and event type: how many there were, the verdicts they got, and how
  * often `userActivation` was active, to compare it with the verdicts. An event
  * with several tags counts once in each, so the totals can add up to more
- * than the number of events.
+ * than the number of events. Tags with an expected verdict (see `EXPECTATIONS`)
+ * also get it, and how many events got it.
  */
 export function summaryRows(events: readonly ProbeEvent[]): Row[] {
-  const rows = new Map<string, Row & { total: number; "activation active": number }>();
+  type SummaryRow = Row & { total: number; "activation active": number; "as expected"?: number };
+  const rows = new Map<string, SummaryRow>();
 
   for (const e of events.filter(isMediaEvent)) {
     for (const tag of groupsOf(e)) {
       const key = `${tag} / ${e.type}`;
       let row = rows.get(key);
       if (!row) {
-        row = { tag, event: e.type, total: 0, "activation active": 0 };
+        const expected = expectationFor(tag, e.type);
+        row = expected
+          ? {
+              tag,
+              event: e.type,
+              total: 0,
+              expected: expected.verdicts.join(" / "),
+              "as expected": 0,
+              "activation active": 0,
+            }
+          : { tag, event: e.type, total: 0, "activation active": 0 };
         rows.set(key, row);
       }
       row.total++;
+      if (
+        row["as expected"] !== undefined &&
+        expectationFor(tag, e.type)?.verdicts.includes(e.verdict)
+      ) {
+        row["as expected"]++;
+      }
       row[e.verdict] = Number(row[e.verdict] ?? 0) + 1;
       if (e.activation?.active) row["activation active"]++;
     }

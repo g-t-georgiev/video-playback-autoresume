@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { upgradeEvent, type MediaEvent, type ProbeEvent } from "./events";
 import { reportGroups, reportRows, summaryRows } from "./report";
+import { expectationFor } from "./tags";
 
 const context = {
   session: "s",
@@ -50,12 +51,30 @@ describe("summaryRows", () => {
         tag: "click",
         event: "pause",
         total: 3,
+        expected: "user-input",
+        "as expected": 2,
         "activation active": 2,
         "user-input": 2,
         "page-script": 1,
       },
-      { tag: "media key", event: "pause", total: 1, "activation active": 1, "user-input": 1 },
-      { tag: "click", event: "play", total: 1, "activation active": 1, "user-input": 1 },
+      {
+        tag: "media key",
+        event: "pause",
+        total: 1,
+        expected: "media-session",
+        "as expected": 0,
+        "activation active": 1,
+        "user-input": 1,
+      },
+      {
+        tag: "click",
+        event: "play",
+        total: 1,
+        expected: "user-input",
+        "as expected": 1,
+        "activation active": 1,
+        "user-input": 1,
+      },
       { tag: "(untagged)", event: "pause", total: 1, "activation active": 0, native: 1 },
     ]);
   });
@@ -94,6 +113,16 @@ describe("reportGroups", () => {
     ]);
     expect(groups[1]?.rows[0]).toMatchObject({ tags: "click, media key" });
   });
+
+  it("judges each group's rows by that tag's expected verdict", () => {
+    const [click, mediaKey, untagged] = reportGroups(events);
+
+    // The same event: as expected for `click`, not for `media key`.
+    expect(click?.rows[1]).toMatchObject({ verdict: "user-input", "as expected": "yes" });
+    expect(mediaKey?.rows[0]).toMatchObject({ verdict: "user-input", "as expected": "no" });
+    expect(click?.rows[2]).toMatchObject({ verdict: "page-script", "as expected": "no" });
+    expect(untagged?.rows[0]).not.toHaveProperty("as expected");
+  });
 });
 
 describe("upgradeEvent", () => {
@@ -108,5 +137,16 @@ describe("upgradeEvent", () => {
     expect(upgradeEvent(old)).toMatchObject({ tags: ["media key"], recording: 0 });
     expect(old).not.toHaveProperty("scenario");
     expect(upgradeEvent(unlabeled)).toMatchObject({ tags: [], recording: 0 });
+  });
+});
+
+describe("expectationFor", () => {
+  it("knows the README's expected verdicts for presets, per event type", () => {
+    expect(expectationFor("media key", "play")?.verdicts).toEqual(["media-session"]);
+    expect(expectationFor("prompt", "pause")?.verdicts).toEqual(["page-script"]);
+    // The prompt pauses; a play after it is something else.
+    expect(expectationFor("prompt", "play")).toBeNull();
+    expect(expectationFor("unplug headphones", "pause")).toBeNull();
+    expect(expectationFor("my own test", "pause")).toBeNull();
   });
 });
