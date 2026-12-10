@@ -100,16 +100,16 @@ decisions above. Each can be changed in review.
 
 ### When off
 
-| Part                                                     | Behaviour                                                      |
-| -------------------------------------------------------- | -------------------------------------------------------------- |
-| Wrappers on `play`, `pause`, `setActionHandler`          | Installed. Call the original straight away.                    |
-| Input listeners (`pointerdown`, `keydown`)               | Installed. Update the tracker's last input only.               |
-| Tracker's last call, input and Media Session action      | Kept up to date, so verdicts are right as soon as Start is hit. |
-| Stack traces of `play()`/`pause()`                       | Not captured.                                                  |
-| Stack traces of `setActionHandler`                       | Captured, kept with the probe's list of current handlers.      |
-| Document `play`/`pause`/lifecycle/page listeners         | Return before assessing or querying the page.                  |
-| `record()`, saving, panel redraws                        | Don't run.                                                     |
-| Panel launcher                                           | Shows "off" and the number of stored events.                   |
+| Part                                                | Behaviour                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| Wrappers on `play`, `pause`, `setActionHandler`     | Installed. Call the original straight away.                     |
+| Input listeners (`pointerdown`, `keydown`)          | Installed. Update the tracker's last input only.                |
+| Tracker's last call, input and Media Session action | Kept up to date, so verdicts are right as soon as Start is hit. |
+| Stack traces of `play()`/`pause()`                  | Not captured.                                                   |
+| Stack traces of `setActionHandler`                  | Captured, kept with the probe's list of current handlers.       |
+| Document `play`/`pause`/lifecycle/page listeners    | Return before assessing or querying the page.                   |
+| `record()`, saving, panel redraws                   | Don't run.                                                      |
+| Panel launcher                                      | Shows "off" and the number of stored events.                    |
 
 ### When recording
 
