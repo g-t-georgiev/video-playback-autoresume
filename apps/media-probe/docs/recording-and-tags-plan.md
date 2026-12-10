@@ -1,6 +1,6 @@
 # Plan: start/stop recording and multi-tag labels
 
-Status: implemented on `feat/media-probe-recording-tags`. Where the code differs from this plan,
+Status: implemented on `feat/media-probe-recording-tags`, follow-ups included. Where the code differs from this plan,
 see [Changes during implementation](#changes-during-implementation).
 
 ## Why

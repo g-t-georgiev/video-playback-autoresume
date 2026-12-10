@@ -62,11 +62,15 @@ left of a YouTube page. It shows, live:
   OS media panel, headset button…, or type your own and **Add** it), then **Start**. Every event is
   labeled with the selected tags. During a recording, the tags it started with are grayed out and
   stay until you **Stop**; you can still add others, and toggle those off again.
+- **Auto stop** (next to Start/Stop, off by default): stop the recording after 5, 15 or 60 minutes
+  without play/pause, input or media keys. Leave it off for the prompt scenario, which takes hours.
 - **Latest play/pause** and **Summary**: the verdicts as they come in.
 - **Export JSON** saves everything, stacks included; **Delete all** deletes it.
 
 The summary and the report group events **per tag**: an event with several tags counts once in
-each of them, so the summary's totals can add up to more than the number of events.
+each of them, so the summary's totals can add up to more than the number of events. For preset
+tags, the summary also shows the **expected** verdict (from the table below) and how many events got
+it (**as expected**); each row of a tag's report group says whether it did.
 
 Clicks and typing on the panel aren't recorded as input and don't reach YouTube's shortcuts, so
 they don't skew the verdicts. <kbd>Esc</kbd> or **–** collapses it; it remembers being open. Its
@@ -81,6 +85,7 @@ latest events, updated on **Refresh**.
 mediaProbe.start(["media key", "background"]); // record, with tags for what you're about to do
 mediaProbe.setTags(["media key", "background", "bluetooth"]); // add tags; the starting ones stay
 mediaProbe.stop(); // stop recording; what's recorded stays
+mediaProbe.setAutoStop(15); // stop after 15 min without activity; null: never (the default)
 mediaProbe.mark("media key"); // shortcut: start with one tag; mark() stops
 mediaProbe.report(); // tables of play/pause events with their verdicts, per tag
 mediaProbe.summary(); // verdict counts per tag, and how often activation was active
@@ -91,7 +96,8 @@ mediaProbe.clear();
 ## Scenarios to record
 
 Record each one with its tag, repeat it a few times, in the foreground and in the background (another tab,
-minimized window, another window focused), then compare the summary with the expectation.
+minimized window, another window focused), then compare the summary with the expectation: for these presets, its **as expected** column
+counts the matches.
 
 | Scenario                                                          | Expected verdict                 |
 | ----------------------------------------------------------------- | -------------------------------- |
