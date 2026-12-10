@@ -28,6 +28,8 @@ These were agreed in the discussion.
 3. **Tags can be changed while recording.** A change applies to the events after it.
 4. **The summary and report group once per tag.** An event tagged "media key" + "headset button"
    counts in both groups. The export keeps each event once, with all its tags.
+5. **The tags a recording started with are locked until Stop.** Their chips are grayed out and
+   disabled, so they can't be toggled off. Other tags can still be added during the recording.
 
 ## Inferred decisions
 
@@ -41,9 +43,9 @@ decisions above. Each can be changed in review.
 2. **The recording state and selected tags survive reloads.** They're saved, so a reload in the
    middle of a test carries on with the same recording. Today the label is lost on reload while
    the events stay.
-3. **The last tag can't be deselected while recording.** Stop ends the recording instead, so no
-   event is ever kept without a group. The alternative was stopping automatically when the last tag
-   is deselected.
+3. **Tags added during a recording can be toggled off again**; only the starting tags are locked
+   (decision 5). Since Start needs at least one tag, every kept event belongs to a group. The probe
+   enforces the lock too, so `setTags()` from the console can't drop a starting tag.
 4. **Changing tags records a `tags` marker event**, so the export shows where the tag set changed.
 5. **Stopping keeps earlier recordings.** Only the delete button ("Delete all") removes them.
 6. **Each Start increases a recording number** stored on every event, so repeats of the same tags
@@ -151,6 +153,7 @@ The same as today, except:
     shortcut: it starts a recording with that one tag, and `mark()` stops it.
   - `Snapshot` gets `recording`, `tags` and `presets`; `scenario` goes.
   - Tags are trimmed and lowercased; duplicates and empty tags are dropped.
+  - `setTags()` always keeps the tags the recording started with.
 - **Storage (new `src/storage.ts`)**
   - Chunked event store: an index key plus `media-probe:events:<n>` chunks of 250.
   - Appending rewrites only the newest chunk. The 5000 cap drops whole old chunks.
@@ -165,8 +168,8 @@ The same as today, except:
   - Rename "Scenario" to "Tags". Chips toggle with `aria-pressed`.
   - Pressing Enter in the text field adds a custom chip, already selected. Custom chips are saved
     with the panel state.
-  - Start/Stop button: Start is disabled with no tag selected. While recording, the last selected
-    chip can't be deselected.
+  - Start/Stop button: Start is disabled with no tag selected. While recording, the chips of the
+    starting tags are grayed out and disabled (`aria-disabled`, with a title saying why).
   - Chip changes while recording call `setTags`.
   - The "Latest play/pause" tab gets a tags column; the summary gets the double-count note.
   - When closed, `render()` reads only the event count, not the whole snapshot.
