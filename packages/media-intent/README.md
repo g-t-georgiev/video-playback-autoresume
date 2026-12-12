@@ -32,6 +32,9 @@ The verdict is the first that applies: `media-session` → `user-input` → the 
 - Only one tracker can be installed at a time; `uninstall()` restores what it patched.
 - `userActivation.isActive` stays true for about 5 s after any input, so `true` proves little;
   `false` rules user input out.
+- `calls` can switch between `track` and `trace` while installed (e.g. `trace` only while
+  diagnosing), but not to or from `off`, which leaves the prototype unpatched. With `track` or
+  `trace`, Media Session handler registrations always carry their stack.
 - `trace` relies on the wrappers' names (`mediaIntent*`) to drop its own stack frames: don't
   minify it. Console detection is per engine (Chromium `<anonymous>`, Firefox
   `debugger eval code`; Safari is unverified), and async hops cut stacks.

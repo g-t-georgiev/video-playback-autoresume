@@ -125,3 +125,8 @@ export function lastPause(page: Page): Promise<MediaEvent | undefined> {
         .at(-1) as MediaEvent | undefined,
   );
 }
+
+/** Starts a recording, as the panel's Start does: the probe keeps nothing until then. */
+export async function startRecording(page: Page, tags = ["e2e"]): Promise<void> {
+  await page.evaluate((tags) => window.mediaProbe!.start(tags), tags);
+}

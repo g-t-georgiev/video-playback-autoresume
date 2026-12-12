@@ -2,6 +2,7 @@ import { classifyStack, type CallOrigin, type CallSite } from "./stack";
 import { DEFAULT_WINDOW_MS, isUserIntent, judge, type Evidence, type Verdict } from "./verdict";
 
 export type MediaMethod = "play" | "pause";
+export type CallMode = "off" | "track" | "trace";
 
 /** Raw signals, for diagnostics (e.g. logging every one of them). */
 export type IntentSignal =
@@ -31,8 +32,12 @@ export interface MediaIntentTrackerOptions {
    *   calls from the browser's own pauses.
    * - `trace`: who made it, from a stack trace (page script, console,
    *   extension). Costs a stack capture per call: meant for diagnostics.
+   *
+   * With `track` or `trace`, Media Session handler registrations are traced
+   * too: they're rare, and show who registered the handlers. Once installed,
+   * `calls` can switch between `track` and `trace` (see the `calls` setter).
    */
-  calls?: "off" | "track" | "trace";
+  calls?: CallMode;
   /** Evidence older than this doesn't count, in ms. */
   windowMs?: number;
   /**
@@ -93,7 +98,7 @@ export class MediaIntentTracker {
   static #installed: MediaIntentTracker | null = null;
 
   readonly windowMs: number;
-  readonly #calls: NonNullable<MediaIntentTrackerOptions["calls"]>;
+  #calls: CallMode;
   readonly #ignoreInput: MediaIntentTrackerOptions["ignoreInput"];
   readonly #listeners = new Set<(signal: IntentSignal) => void>();
   readonly #lastCalls = new WeakMap<
@@ -112,6 +117,23 @@ export class MediaIntentTracker {
     this.#calls = calls;
     this.#ignoreInput = ignoreInput;
     this.windowMs = windowMs;
+  }
+
+  get calls(): CallMode {
+    return this.#calls;
+  }
+
+  /**
+   * Switches what's learned about `play()`/`pause()` calls, e.g. `trace` only
+   * while diagnosing and `track` otherwise. Once installed, only between
+   * `track` and `trace`: `off` leaves the prototype unpatched, so switching
+   * to or from it would need a reinstall.
+   */
+  set calls(mode: CallMode) {
+    if (this.installed && (mode === "off") !== (this.#calls === "off")) {
+      throw new Error(`Can't switch calls from "${this.#calls}" to "${mode}" while installed.`);
+    }
+    this.#calls = mode;
   }
 
   get installed(): boolean {
@@ -186,8 +208,10 @@ export class MediaIntentTracker {
     return original;
   }
 
-  #mediaIntentSite(): CallSite | null {
-    return this.#calls === "trace" ? classifyStack(mediaIntentCaptureStack()) : null;
+  /** Where the current call comes from, if `trace` is on (or `always`, when calls are patched at all). */
+  #mediaIntentSite(always = false): CallSite | null {
+    const trace = this.#calls === "trace" || (always && this.#calls !== "off");
+    return trace ? classifyStack(mediaIntentCaptureStack()) : null;
   }
 
   #patchMediaSession(): void {
@@ -201,7 +225,7 @@ export class MediaIntentTracker {
     ) => void;
 
     const mediaIntentOnRegister = (action: MediaSessionAction, registered: boolean) =>
-      this.#emit({ kind: "handler", action, registered, site: this.#mediaIntentSite() });
+      this.#emit({ kind: "handler", action, registered, site: this.#mediaIntentSite(true) });
     const mediaIntentOnAction = (action: MediaSessionAction) => {
       if (!this.installed) return;
       this.#lastAction = { action, t: performance.now() };

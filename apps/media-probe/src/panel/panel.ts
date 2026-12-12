@@ -1,6 +1,8 @@
 import { isPlayerVideo, isPromptOpen, Selectors } from "@vpa/youtube";
 import { renderTable } from "../popup/table";
 import type { MediaProbe } from "../probe";
+import { AutoStopSelect } from "../auto-stop";
+import { TagChips } from "../tag-chips";
 import { PANEL_CSS } from "./styles";
 
 /** Marks the panel's host, so the tracker can leave out input on it (see `isProbeUi`). */
@@ -8,20 +10,7 @@ const UI_ATTRIBUTE = "data-media-probe-ui";
 export const PANEL_STATE_KEY = "media-probe:panel";
 /** At most this often the panel redraws while events pour in, in ms. */
 const RENDER_THROTTLE_MS = 250;
-
-/** The scenarios to record (see the README), one click each. */
-export const SCENARIO_PRESETS = [
-  "click",
-  "space / k",
-  "media key",
-  "os media panel",
-  "headset button",
-  "unplug headphones",
-  "console pause",
-  "prompt",
-  "ad / video end",
-  "other tab audio",
-] as const;
+export const MULTI_TAG_NOTE = "An event with several tags counts once in each of them.";
 
 type Tab = "latest" | "summary";
 
@@ -61,10 +50,11 @@ export class ProbePanel {
   #renderTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #unsubscribe: () => void;
 
+  readonly #launcherDot = element("span", { className: "dot" });
   readonly #launcher = element(
     "button",
     { className: "launcher", type: "button", title: "Open the media probe" },
-    element("span", { className: "dot" }),
+    this.#launcherDot,
     "Media probe",
   );
   readonly #launcherCount = element("span", { className: "count" });
@@ -72,14 +62,24 @@ export class ProbePanel {
   readonly #count = element("span", { className: "count" });
   readonly #status = element("p", { className: "status" });
   readonly #now = element("dl", { className: "now" });
-  readonly #scenario = element("input", {
-    name: "scenario",
-    placeholder: "What you're about to do, e.g. media key",
+  readonly #recordingState = element("span", { className: "recording-state" });
+  readonly #record = element("button", { type: "button", className: "record" });
+  readonly #newTag = element("input", {
+    name: "tag",
+    placeholder: "Add a tag, e.g. my test",
     autocomplete: "off",
   });
-  readonly #chips = element("div", { className: "chips" });
+  readonly #chips = new TagChips((tags) => {
+    this.probe.setTags(tags);
+    this.render();
+  });
+  readonly #autoStop = new AutoStopSelect((minutes) => {
+    this.probe.setAutoStop(minutes);
+    this.render();
+  });
   readonly #tabs = new Map<Tab, HTMLButtonElement>();
   readonly #table = element("div", { className: "table" });
+  readonly #note = element("p", { className: "note" }, MULTI_TAG_NOTE);
 
   constructor(
     private readonly probe: MediaProbe,
@@ -113,7 +113,7 @@ export class ProbePanel {
     this.host.remove();
   }
 
-  /** Redraws from the probe's current snapshot. */
+  /** Redraws from the probe's current state: only the launcher while collapsed. */
   render(): void {
     clearTimeout(this.#renderTimer);
     this.#renderTimer = undefined;
@@ -122,12 +122,17 @@ export class ProbePanel {
     this.#launcher.hidden = open;
     this.#panel.hidden = !open;
 
-    const snapshot = this.probe.snapshot();
-    const total = `${snapshot.total} events`;
-    this.#launcherCount.textContent = String(snapshot.total);
-    this.#count.textContent = total;
+    const recording = this.probe.isRecording();
+    const total = this.probe.total();
+    this.#launcherCount.textContent = String(total);
+    this.#launcherDot.dataset.recording = String(recording);
+    this.#launcher.title = recording
+      ? "Open the media probe (recording)"
+      : "Open the media probe (not recording)";
+    this.#count.textContent = `${total} events`;
     if (!open) return;
 
+    const snapshot = this.probe.snapshot();
     const warnings = [
       !snapshot.mediaSession && "This browser has no Media Session API: media keys can't be seen.",
       snapshot.lateInstall &&
@@ -151,12 +156,15 @@ export class ProbePanel {
       ]),
     );
 
-    if (this.#root.activeElement !== this.#scenario) {
-      this.#scenario.value = snapshot.scenario ?? "";
-    }
-    for (const chip of this.#chips.querySelectorAll("button")) {
-      chip.setAttribute("aria-pressed", String(chip.textContent === snapshot.scenario));
-    }
+    this.#recordingState.textContent = recording
+      ? `Recording #${snapshot.recordingId}`
+      : "Not recording";
+    this.#recordingState.dataset.recording = String(recording);
+    this.#record.textContent = recording ? "Stop" : "Start";
+    this.#record.disabled = !recording && snapshot.tags.length === 0;
+    this.#record.title = this.#record.disabled ? "Select at least one tag to start" : "";
+    this.#chips.update(snapshot);
+    this.#autoStop.update(snapshot.autoStopMinutes);
 
     for (const [name, button] of this.#tabs)
       button.setAttribute("aria-selected", String(name === tab));
@@ -165,6 +173,7 @@ export class ProbePanel {
         ? renderTable(snapshot.recent, "No play or pause yet.")
         : renderTable(snapshot.summary),
     );
+    this.#note.hidden = tab !== "summary";
   }
 
   #build(): void {
@@ -181,33 +190,25 @@ export class ProbePanel {
     collapse.addEventListener("click", () => this.close());
     const header = element("header", {}, element("h1", {}, "Media probe"), this.#count, collapse);
 
-    const form = element(
-      "form",
-      {},
-      this.#scenario,
-      element("button", { type: "submit" }, "Set"),
-      element("button", { type: "button", dataset: { action: "unmark" } }, "Clear"),
-    );
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.probe.mark(this.#scenario.value);
-      this.#scenario.blur();
-      this.render();
-    });
-    form.querySelector('[data-action="unmark"]')!.addEventListener("click", () => {
-      this.probe.mark();
-      this.#scenario.value = "";
+    this.#record.addEventListener("click", () => {
+      if (this.probe.isRecording()) this.probe.stop();
+      else this.probe.start(this.probe.snapshot(0).tags);
       this.render();
     });
 
-    for (const preset of SCENARIO_PRESETS) {
-      const chip = element("button", { type: "button" }, preset);
-      chip.addEventListener("click", () => {
-        this.probe.mark(preset);
-        this.render();
-      });
-      this.#chips.append(chip);
-    }
+    const form = element(
+      "form",
+      {},
+      this.#newTag,
+      element("button", { type: "submit", title: "Add the tag, selected" }, "Add"),
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!this.#newTag.value.trim()) return;
+      this.probe.setTags([...this.probe.snapshot(0).tags, this.#newTag.value]);
+      this.#newTag.value = "";
+      this.render();
+    });
 
     const tablist = element("div");
     tablist.setAttribute("role", "tablist");
@@ -224,10 +225,18 @@ export class ProbePanel {
 
     const exportButton = element("button", { type: "button" }, "Export JSON");
     exportButton.addEventListener("click", () => this.probe.download());
-    const clearButton = element("button", { type: "button", className: "danger" }, "Clear all");
-    clearButton.addEventListener("click", () => {
+    const deleteButton = element("button", { type: "button", className: "danger" }, "Delete all");
+    deleteButton.addEventListener("click", () => {
       if (confirm("Delete every recorded event for this site?")) this.probe.clear();
     });
+
+    const recordingRow = element(
+      "div",
+      { className: "recording" },
+      this.#recordingState,
+      this.#autoStop.element,
+      this.#record,
+    );
 
     this.#panel.append(
       header,
@@ -236,10 +245,17 @@ export class ProbePanel {
         { className: "body" },
         this.#status,
         element("section", {}, element("h2", {}, "Now"), this.#now),
-        element("section", {}, element("h2", {}, "Scenario"), form, this.#chips),
-        element("section", {}, tablist, this.#table),
+        element(
+          "section",
+          {},
+          element("h2", {}, "Recording"),
+          recordingRow,
+          this.#chips.element,
+          form,
+        ),
+        element("section", {}, tablist, this.#table, this.#note),
       ),
-      element("footer", {}, exportButton, clearButton),
+      element("footer", {}, exportButton, deleteButton),
     );
 
     // Typing here isn't for YouTube: keep its shortcuts (k, space, arrows) out of it.
@@ -266,8 +282,8 @@ export class ProbePanel {
     }
   }
 
-  #setState(change: Partial<PanelState>): void {
-    Object.assign(this.#state, change);
+  #setState(patch: Partial<PanelState>): void {
+    Object.assign(this.#state, patch);
     try {
       this.storage.setItem(PANEL_STATE_KEY, JSON.stringify(this.#state));
     } catch {
