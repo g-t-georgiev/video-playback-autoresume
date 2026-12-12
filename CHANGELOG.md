@@ -3,6 +3,12 @@
 All notable changes to Video Playback Autoresume. Versions follow [Semantic Versioning](https://semver.org);
 each one is tagged `vX.Y.Z` and published as a GitHub Release.
 
+## [1.1.1](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.1.0...v1.1.1) - 2026-12-12
+
+### Fixes
+
+- **autoresume:** time the Media Session input window from the handler's end ([#42](https://github.com/g-t-georgiev/video-playback-autoresume/pull/42))
+
 ## [1.1.0](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.0.1...v1.1.0) - 2026-12-12
 
 ### Features
