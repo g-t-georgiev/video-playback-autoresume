@@ -97,6 +97,14 @@ const SECTIONS: { title: string; matches: (change: Change) => boolean }[] = [
   { title: "Performance", matches: (change) => !change.breaking && change.type === "perf" },
 ];
 
+/**
+ * Whether the changes are worth a release: at least one would be listed (a breaking
+ * change, feature, fix or performance gain). Docs, CI or refactors alone aren't.
+ */
+export function releasable(changes: Change[]): boolean {
+  return changes.some((change) => SECTIONS.some(({ matches }) => matches(change)));
+}
+
 export interface SectionOptions {
   version: string;
   previous?: string;

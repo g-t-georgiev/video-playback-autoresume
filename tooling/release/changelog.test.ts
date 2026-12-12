@@ -4,6 +4,7 @@ import {
   parseCommit,
   prependSection,
   prereleaseVersion,
+  releasable,
   renderSection,
   sectionFor,
   suggestedBump,
@@ -153,6 +154,21 @@ describe("renderSection", () => {
     expect(section.split("\n")[0]).toBe(
       `## [0.2.0](${REPO}/compare/media-probe-v0.1.0...media-probe-v0.2.0) - 2026-12-08`,
     );
+  });
+});
+
+describe("releasable", () => {
+  const changes = (...subjects: string[]) =>
+    subjects.map((subject) => parseCommit(commit(subject))!);
+
+  it("needs a change the notes would list", () => {
+    expect(releasable(changes("ci(safari): new form", "docs: readme", "refactor: tidy"))).toBe(
+      false,
+    );
+    expect(releasable(changes("docs: readme", "fix: a bug"))).toBe(true);
+    expect(releasable(changes("perf: faster"))).toBe(true);
+    expect(releasable(changes("refactor!: new API"))).toBe(true);
+    expect(releasable([])).toBe(false);
   });
 });
 

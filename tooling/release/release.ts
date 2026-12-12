@@ -28,6 +28,7 @@ import {
   parseCommit,
   prependSection,
   prereleaseVersion,
+  releasable,
   renderNotes,
   renderSection,
   sectionFor,
@@ -154,7 +155,7 @@ function planFor(p: Product): Plan | undefined {
   const current = readVersion(p);
   const tag = lastTag(p);
   const changes = userFacing(changesSince(tag, p.paths), p.hiddenScopes);
-  if (changes.length === 0) return undefined;
+  if (!releasable(changes)) return undefined;
 
   // The first release ships the version the package already has.
   const version = tag ? nextVersion(current, suggestedBump(changes)) : current;
