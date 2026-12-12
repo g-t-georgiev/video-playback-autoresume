@@ -139,3 +139,7 @@ Releasing is automatic:
 To see what the next merge into `main` would release, run `bun run release` on `dev`: it prints
 each product's next version and changelog section, and writes nothing. If a changelog entry needs
 rewording, edit the commit's message before it lands on `dev`, or the changelog afterwards.
+
+## License
+
+[MIT](LICENSE)
