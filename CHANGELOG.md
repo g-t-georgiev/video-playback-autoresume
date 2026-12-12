@@ -3,6 +3,12 @@
 All notable changes to Video Playback Autoresume. Versions follow [Semantic Versioning](https://semver.org);
 each one is tagged `vX.Y.Z` and published as a GitHub Release.
 
+## [1.1.0](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.0.1...v1.1.0) - 2026-12-12
+
+### Features
+
+- **media-intent:** switch between track and trace while installed ([46fc59c](https://github.com/g-t-georgiev/video-playback-autoresume/commit/46fc59c6fc0f6952474439a87c787375b71e5cc1))
+
 ## [1.0.1](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.0.0...v1.0.1) - 2026-12-08
 
 ### Fixes
