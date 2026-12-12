@@ -77,3 +77,48 @@ td {
 .danger {
   margin-left: auto;
 }
+
+.recording {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+#recording-state[data-recording="true"] {
+  color: #e5484d;
+  font-weight: 600;
+  opacity: 1;
+}
+
+#record:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.chips button {
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.chips button[aria-pressed="true"] {
+  outline: 2px solid #3ea6ff;
+}
+
+/* The tags the recording started with: selected, but locked until it stops. */
+.chips button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.note {
+  margin: 4px 0 0;
+  font-size: 12px;
+}

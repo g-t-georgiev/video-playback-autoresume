@@ -171,6 +171,43 @@ describe("MediaIntentTracker", () => {
       expect(frames.length).toBeGreaterThan(0);
       expect(frames.join("\n")).not.toMatch(/mediaIntent|MediaIntentTracker/);
     });
+
+    it("switch between `track` and `trace` while installed", () => {
+      install({ calls: "track" });
+      const video = plainPlayer();
+
+      tracker.calls = "trace";
+      video.pause();
+      tracker.calls = "track";
+      video.pause();
+
+      const sites = signals.flatMap((s) => (s.kind === "call" ? [s.site] : []));
+      expect(sites).toHaveLength(2);
+      expect(sites[0]?.frames.length).toBeGreaterThan(0);
+      expect(sites[1]).toBeNull();
+    });
+
+    it("can't switch to or from `off` while installed", () => {
+      install({ calls: "track" });
+      expect(() => (tracker.calls = "off")).toThrow(/Can't switch/);
+      tracker.uninstall();
+
+      install();
+      expect(() => (tracker.calls = "trace")).toThrow(/Can't switch/);
+      expect(tracker.calls).toBe("off");
+    });
+
+    it("trace handler registrations with `track`, but not when `off`", () => {
+      install({ calls: "track" });
+      navigator.mediaSession.setActionHandler("pause", () => {});
+      tracker.uninstall();
+      install();
+      navigator.mediaSession.setActionHandler("play", () => {});
+
+      const sites = signals.flatMap((s) => (s.kind === "handler" ? [[s.action, s.site]] : []));
+      expect(sites[0]).toEqual(["pause", expect.objectContaining({ origin: expect.any(String) })]);
+      expect(sites[1]).toEqual(["play", null]);
+    });
   });
 
   describe("install", () => {
