@@ -11,7 +11,7 @@ This repository is a [Bun workspace](https://bun.sh/docs/install/workspaces) dri
 | Package                                             | What it is                                                                   |
 | --------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [`apps/autoresume`](apps/autoresume/)               | The script: Brave scriptlet and MV3 extensions, demo page, tests             |
-| [`apps/media-probe`](apps/media-probe/)             | Research tool (not released): records who plays and pauses YouTube videos    |
+| [`apps/media-probe`](apps/media-probe/)             | Research tool (own releases): records who plays and pauses YouTube videos    |
 | [`packages/dom`](packages/dom/)                     | DOM helpers: waiting for elements, visibility, focus, page activity          |
 | [`packages/youtube`](packages/youtube/)             | YouTube knowledge: selectors, player videos, hosts, DOM fakes for tests      |
 | [`packages/media-intent`](packages/media-intent/)   | Tells who plays and pauses media: media keys, user input, page code, console |
@@ -51,13 +51,14 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job       | Runner  | Does                                                                                    |
-| --------- | ------- | --------------------------------------------------------------------------------------- |
-| `changes` | Ubuntu  | Decides which of the jobs below this change needs                                       |
-| `checks`  | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
-| `e2e`     | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
-| `e2e-os`  | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
-| `release` | Ubuntu  | On `main`, after all the others: tags and publishes a new version (see Releases)        |
+| Job          | Runner  | Does                                                                                    |
+| ------------ | ------- | --------------------------------------------------------------------------------------- |
+| `changes`    | Ubuntu  | Decides which of the jobs below this change needs                                       |
+| `checks`     | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
+| `e2e`        | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
+| `e2e-os`     | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
+| `prerelease` | Ubuntu  | On `dev`, after `checks` and `e2e`: a `-dev.N` pre-release of each changed product      |
+| `release`    | Ubuntu  | On `main`, after all the others: bumps, tags and publishes new versions (see Releases)  |
 
 The repository is private, so every job spends the account's Actions minutes, and Windows bills
 2x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
@@ -69,7 +70,9 @@ The repository is private, so every job spends the account's Actions minutes, an
 - **Pushes to `main`, PRs into `main` (releases) and manual runs** (**Actions › CI › Run
   workflow**) run everything.
 
-`e2e-os` also waits for `checks`, so a lint or unit-test failure doesn't spend Windows minutes. A newer push cancels the run in progress for the same branch or PR. Every job
+`e2e-os` also waits for `checks`, so a lint or unit-test failure doesn't spend Windows minutes. A
+newer push cancels the run in progress for the same PR; pushes to `dev` and `main` queue instead,
+so a (pre-)release never stops halfway. Every job
 installs through `.github/actions/setup`, which restores Bun's package cache; Playwright's browsers
 are cached on Linux and Windows. Build artifacts are kept 14 days, failure reports 7.
 
@@ -77,22 +80,25 @@ The **Safari app** is built only by hand: macOS runners bill 10x Linux minutes a
 (a job can be cancelled after 15 minutes without one). Run **Actions › Safari app › Run
 workflow** (`.github/workflows/safari.yml`):
 
-- with `release` empty, it packages the branch picked in "Use workflow from" and uploads the app
-  as a run artifact, e.g. to try a change to the extension kit, the manifest or the icons;
-- with `release` set to a tag (e.g. `v1.0.0`), it packages that tag and attaches
-  `video-playback-autoresume-vX.Y.Z-safari.zip` to its GitHub Release, replacing an earlier one;
-- `media-probe` also packages the media probe app, as a run artifact.
+- with `release` set to a tag, it packages that tag and attaches the app to its GitHub Release,
+  replacing an earlier upload. The tag picks the app: `vX.Y.Z` attaches
+  `video-playback-autoresume-vX.Y.Z-safari.zip`, `media-probe-vX.Y.Z` attaches
+  `media-probe-vX.Y.Z-safari.zip`;
+- with `release` empty, it packages `app` from the branch picked in "Use workflow from" and
+  uploads it as a run artifact, e.g. to try a change to the extension kit, the manifest or the
+  icons.
 
 If GitHub cancels it for lack of a runner, run it again.
 
-After every push to `main` (normally a merged `dev` → `main` release PR),
+After every push to `main` (a merged `dev` → `main` PR, or the `release` job's commit),
 `.github/workflows/sync-dev.yml` brings `dev` up to date so GitHub doesn't report it as behind:
 it fast-forwards `dev` to `main`, or merges `main` into `dev` if both have new commits, and fails
 without pushing if that merge conflicts.
 
 ## Branching
 
-- `main` is the release branch. It only receives changes through pull requests from `dev`.
+- `main` is the release branch. It only receives changes through pull requests from `dev`, and
+  the `release` job's `chore(release)` commit.
 - `dev` is the integration branch.
 - Feature branches are created from `dev` following
   [Conventional Branch](https://conventional-branch.github.io/) naming (`feat/…`, `fix/…`,
@@ -101,27 +107,35 @@ without pushing if that merge conflicts.
 
 ## Releases
 
-The version lives in `apps/autoresume/package.json`; the extension manifests and the Safari app
-take it from there. [`CHANGELOG.md`](CHANGELOG.md) lists each version's features, fixes and
-breaking changes, generated from the Conventional Commits (internal scopes such as `ci`, `e2e`,
-`demo` and `media-probe` are left out). The media probe is a research tool and isn't released.
+Two products are released on their own, each with its version (its app's `package.json`), tags,
+changelog and GitHub Releases. [`tooling/release/products.ts`](tooling/release/products.ts)
+defines them:
 
-1. On an up-to-date `dev` with a clean working tree:
+| Product                   | Version from                    | Tags                 | Changelog                                                        | Assets                                     |
+| ------------------------- | ------------------------------- | -------------------- | ---------------------------------------------------------------- | ------------------------------------------ |
+| Video Playback Autoresume | `apps/autoresume/package.json`  | `vX.Y.Z`             | [`CHANGELOG.md`](CHANGELOG.md)                                   | Brave scriptlet, Chromium and Firefox zips |
+| Media Intent Probe        | `apps/media-probe/package.json` | `media-probe-vX.Y.Z` | [`apps/media-probe/CHANGELOG.md`](apps/media-probe/CHANGELOG.md) | Userscript, Chromium and Firefox zips      |
 
-   ```sh
-   bun run release --dry-run   # preview the version and its changelog section
-   bun run release             # or: patch | minor | major | X.Y.Z
-   ```
+A product's changes are the Conventional Commits since its last tag that touch its app or the
+shared `packages/`. Internal scopes (`build`, `ci`, `e2e`, `release`, `test`) and the other
+product's scopes are left out, and only features, fixes, performance and breaking changes are
+listed. The bump follows from them: major for a breaking change (`feat!:` or a `BREAKING CHANGE:`
+footer), minor for a `feat`, else patch. A product's first release keeps the version its
+`package.json` already has.
 
-   With no argument it bumps by what the commits since the last tag call for: major for a
-   breaking change (`feat!:` or a `BREAKING CHANGE:` footer), minor for a `feat`, else patch.
-   Before the first tag, it releases the current version as is. It updates `package.json` and
-   `CHANGELOG.md` and commits them as `chore(release): vX.Y.Z` (nothing is pushed or tagged).
+Releasing is automatic:
 
-2. Push `dev` and open the release PR from `dev` into `main`. Edit `CHANGELOG.md` in the PR if
-   an entry needs rewording.
-3. Merge it with a merge commit. On `main`, CI runs every job, then the `release` job tags
-   `vX.Y.Z` and publishes a GitHub Release with the version's changelog section and the builds:
-   the Brave scriptlet and the Chromium and Firefox extension zips.
-4. Optionally, attach the Safari app: run the Safari app workflow with `release` set to
-   `vX.Y.Z` (see CI).
+1. **Merge a feature branch into `dev`.** CI's `prerelease` job publishes a GitHub pre-release
+   of each product the merge changed, `vX.Y.Z-dev.N` or `media-probe-vX.Y.Z-dev.N` at the merged
+   commit, built with that version. Nothing is committed.
+2. **Merge `dev` into `main`** with a merge commit (e.g. `chore: merge dev into main`). After
+   every job passes, the `release` job bumps each product with changes, writes its changelog
+   section, builds, commits `chore(release): v1.2.0, media-probe-v0.3.0` to `main`, tags it and
+   publishes the GitHub Releases (the extension's is marked Latest). It deletes those products'
+   `-dev.N` pre-releases and runs sync-dev to bring `dev` along.
+3. Optionally, attach a Safari app: run the Safari app workflow with `release` set to the tag
+   (see CI).
+
+To see what the next merge into `main` would release, run `bun run release` on `dev`: it prints
+each product's next version and changelog section, and writes nothing. If a changelog entry needs
+rewording, edit the commit's message before it lands on `dev`, or the changelog afterwards.

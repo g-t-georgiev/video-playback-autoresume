@@ -3,6 +3,7 @@ import {
   nextVersion,
   parseCommit,
   prependSection,
+  prereleaseVersion,
   renderSection,
   sectionFor,
   suggestedBump,
@@ -54,16 +55,31 @@ describe("parseCommit", () => {
 });
 
 describe("userFacing", () => {
+  const changes = [
+    "fix(autoresume): ended videos (#26)",
+    "fix(ci): faster runs",
+    "feat(demo): modern controls",
+    "fix(autoresume): Ended videos",
+    "feat(media-probe): tags",
+    "feat: dark mode",
+  ].map((subject, i) => parseCommit(commit(subject, "", `${i}`))!);
+
   it("leaves out internal scopes and lists each change once", () => {
-    const changes = [
-      "fix(autoresume): ended videos (#26)",
-      "fix(ci): faster runs",
-      "feat(demo): modern controls",
-      "fix(autoresume): Ended videos",
-      "feat: dark mode",
-    ].map((subject, i) => parseCommit(commit(subject, "", `${i}`))!);
     expect(userFacing(changes).map((change) => change.description)).toEqual([
       "ended videos",
+      "modern controls",
+      "tags",
+      "dark mode",
+    ]);
+  });
+
+  it("leaves out the hidden scopes, e.g. another product's", () => {
+    expect(
+      userFacing(changes, ["demo", "media-probe"]).map((change) => change.description),
+    ).toEqual(["ended videos", "dark mode"]);
+    expect(userFacing(changes, ["autoresume"]).map((change) => change.description)).toEqual([
+      "modern controls",
+      "tags",
       "dark mode",
     ]);
   });
@@ -125,20 +141,43 @@ describe("renderSection", () => {
       renderSection([changes[1]!], { version: "1.0.0", date: "2026-12-08", repoUrl: REPO }),
     ).toBe("## 1.0.0 - 2026-12-08\n\nMaintenance only: no user-facing changes.\n");
   });
+
+  it("compares the product's own tags", () => {
+    const section = renderSection([changes[2]!], {
+      version: "0.2.0",
+      previous: "0.1.0",
+      date: "2026-12-08",
+      repoUrl: REPO,
+      tagPrefix: "media-probe-v",
+    });
+    expect(section.split("\n")[0]).toBe(
+      `## [0.2.0](${REPO}/compare/media-probe-v0.1.0...media-probe-v0.2.0) - 2026-12-08`,
+    );
+  });
+});
+
+describe("prereleaseVersion", () => {
+  it("numbers the pre-releases of a version from 1", () => {
+    expect(prereleaseVersion("1.1.0", [])).toBe("1.1.0-dev.1");
+    expect(prereleaseVersion("1.1.0", ["1.1.0-dev.1", "1.1.0-dev.3", "1.0.2-dev.7"])).toBe(
+      "1.1.0-dev.4",
+    );
+    expect(prereleaseVersion("1.1.0", ["1.1.0-dev.x"])).toBe("1.1.0-dev.1");
+  });
 });
 
 describe("CHANGELOG.md", () => {
   const first = "## 1.0.0 - 2026-12-01\n\n### Fixes\n\n- one\n";
   const second = "## [1.1.0](x) - 2026-12-08\n\n### Features\n\n- two\n";
 
-  it("starts a new changelog and puts later sections on top", () => {
-    const created = prependSection(undefined, first);
-    expect(created).toMatch(/^# Changelog\n\n.+\n.+\n\n## 1\.0\.0/);
+  const intro = "All notable changes.\nTagged vX.Y.Z.";
 
-    const updated = prependSection(created, second);
-    expect(updated.indexOf("## [1.1.0]")).toBeLessThan(updated.indexOf("## 1.0.0"));
-    expect(updated.match(/^# Changelog/gm)).toHaveLength(1);
-    expect(updated.endsWith("- one\n")).toBe(true);
+  it("starts a new changelog and puts later sections on top", () => {
+    const created = prependSection(undefined, first, intro);
+    expect(created).toBe(`# Changelog\n\n${intro}\n\n${first}`);
+
+    const updated = prependSection(created, second, "ignored: the file has an intro");
+    expect(updated).toBe(`# Changelog\n\n${intro}\n\n${second}\n${first}`);
   });
 
   it("reads one version's section for its release notes", () => {

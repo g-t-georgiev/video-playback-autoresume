@@ -62,17 +62,19 @@ export function parseCommit({ hash, subject, body }: Commit): Change | undefined
   };
 }
 
-/** Scopes users never see: tooling, tests, the demo page and the unreleased media probe. */
-const INTERNAL_SCOPES = new Set(["build", "ci", "demo", "e2e", "media-probe", "release", "test"]);
+/** Scopes no product's users see: tooling and tests. */
+const INTERNAL_SCOPES = ["build", "ci", "e2e", "release", "test"];
 
 /**
- * The changes worth listing: internal scopes left out, and each change once (history
- * can hold the same commit twice, e.g. when a branch was merged and also rebased).
+ * The changes worth listing: internal scopes and `hiddenScopes` (e.g. the other
+ * product's) left out, and each change once (history can hold the same commit
+ * twice, e.g. when a branch was merged and also rebased).
  */
-export function userFacing(changes: Change[]): Change[] {
+export function userFacing(changes: Change[], hiddenScopes: readonly string[] = []): Change[] {
+  const hidden = new Set([...INTERNAL_SCOPES, ...hiddenScopes]);
   const seen = new Set<string>();
   return changes.filter((change) => {
-    if (change.scope && INTERNAL_SCOPES.has(change.scope)) return false;
+    if (change.scope && hidden.has(change.scope)) return false;
     const key = `${change.type}|${change.scope ?? ""}|${change.description.toLowerCase()}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -101,15 +103,22 @@ export interface SectionOptions {
   date: string;
   /** `https://github.com/<owner>/<repo>`, for compare, PR and commit links. */
   repoUrl: string;
+  /** What comes before the version in a tag: `v` (the default) or e.g. `media-probe-v`. */
+  tagPrefix?: string;
 }
 
 /** One version's CHANGELOG.md section, newest commits first as given. */
 export function renderSection(changes: Change[], options: SectionOptions): string {
-  const { version, previous, date, repoUrl } = options;
+  const { version, previous, date, repoUrl, tagPrefix = "v" } = options;
   const heading = previous
-    ? `## [${version}](${repoUrl}/compare/v${previous}...v${version}) - ${date}`
+    ? `## [${version}](${repoUrl}/compare/${tagPrefix}${previous}...${tagPrefix}${version}) - ${date}`
     : `## ${version} - ${date}`;
 
+  return `${heading}\n\n${renderNotes(changes, repoUrl)}\n`;
+}
+
+/** The changes grouped under headings: a section's body, and a GitHub Release's notes. */
+export function renderNotes(changes: Change[], repoUrl: string): string {
   const groups = SECTIONS.map(({ title, matches }) => {
     const items = changes.filter(matches).map((change) => {
       const scope = change.scope ? `**${change.scope}:** ` : "";
@@ -121,20 +130,37 @@ export function renderSection(changes: Change[], options: SectionOptions): strin
     return items.length ? `### ${title}\n\n${items.join("\n")}` : "";
   }).filter(Boolean);
 
-  const body = groups.length ? groups.join("\n\n") : "Maintenance only: no user-facing changes.";
-  return `${heading}\n\n${body}\n`;
+  return groups.length ? groups.join("\n\n") : "Maintenance only: no user-facing changes.";
 }
 
 const TITLE = "# Changelog";
-const INTRO =
-  "All notable changes to Video Playback Autoresume. Versions follow [Semantic Versioning](https://semver.org);\n" +
-  "each one is tagged `vX.Y.Z` and published as a GitHub Release.";
 
-/** CHANGELOG.md with `section` added on top of the existing ones (or a new file). */
-export function prependSection(changelog: string | undefined, section: string): string {
+/**
+ * CHANGELOG.md with `section` added on top of the existing ones (or a new file).
+ * `intro` is the paragraph under the title: kept from the file, so it's only needed for a new one.
+ */
+export function prependSection(changelog: string | undefined, section: string, intro = ""): string {
   const first = changelog?.indexOf("\n## ") ?? -1;
+  const head =
+    first === -1 ? `${TITLE}\n\n${intro}`.trimEnd() : changelog!.slice(0, first).trimEnd();
   const sections = first === -1 ? "" : changelog!.slice(first + 1);
-  return `${TITLE}\n\n${INTRO}\n\n${section}${sections ? `\n${sections}` : ""}`.trimEnd() + "\n";
+  return `${head}\n\n${section}${sections ? `\n${sections}` : ""}`.trimEnd() + "\n";
+}
+
+/**
+ * The next pre-release of `version`: `X.Y.Z-dev.N`, one past the highest N among
+ * `existing` (versions already pre-released, e.g. read from tags).
+ */
+export function prereleaseVersion(version: string, existing: readonly string[]): string {
+  const prefix = `${version}-dev.`;
+  const highest = Math.max(
+    0,
+    ...existing
+      .filter((other) => other.startsWith(prefix))
+      .map((other) => Number(other.slice(prefix.length)))
+      .filter(Number.isInteger),
+  );
+  return `${prefix}${highest + 1}`;
 }
 
 /** The body of `version`'s section (no heading), for its GitHub Release notes. */

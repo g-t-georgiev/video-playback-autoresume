@@ -5,3 +5,6 @@ playwright-report/
 blob-report/
 *.log
 .DS_Store
+
+# Release notes CI writes (tooling/release)
+/release/

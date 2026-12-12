@@ -1,36 +1,69 @@
 /**
- * Prepares a release on dev, or prints a version's release notes.
+ * Versions, changelogs and release plans for each product (see products.ts).
+ * CI runs it; locally, `bun run release` previews what the next release holds.
  *
- *   bun run release [patch|minor|major|X.Y.Z] [--dry-run]
- *     On a clean, up-to-date dev: bumps apps/autoresume/package.json (the
- *     version the scriptlet, extensions and Safari app ship with), adds the
- *     version's section to CHANGELOG.md from the Conventional Commits since the
- *     last tag, and commits both as `chore(release): vX.Y.Z`. With no argument
- *     it bumps by what the commits call for (major, minor or patch); before the
- *     first tag it releases the current version as is. Then push dev and merge
- *     it into main: CI tags vX.Y.Z and publishes the GitHub Release.
+ *   bun run release
+ *     For each product: the version the next merge into main releases, and its
+ *     changelog section, from the Conventional Commits since its last tag that
+ *     touch it. Major for a breaking change, minor for a `feat`, else patch;
+ *     before a product's first tag, its current version. Writes nothing.
  *
- *   bun tooling/release/release.ts notes X.Y.Z
- *     Prints that version's CHANGELOG.md section (CI's release notes).
+ *   release.ts apply
+ *     CI, on main: bumps each product that has changes (its package.json and
+ *     changelog) and prints the plan as JSON: tags, notes files and assets to
+ *     publish once CI has committed the bump and built.
+ *
+ *   release.ts prerelease
+ *     CI, on dev: the same plan as `X.Y.Z-dev.N` pre-releases. Sets the version
+ *     in package.json for the build only (CI doesn't commit it); no changelog.
+ *
+ *   release.ts notes <product> X.Y.Z
+ *     Prints that version's changelog section, e.g. to redo a GitHub Release.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   nextVersion,
   parseCommit,
   prependSection,
+  prereleaseVersion,
+  renderNotes,
   renderSection,
   sectionFor,
   suggestedBump,
   userFacing,
   type Change,
 } from "./changelog";
+import { PRODUCTS, product, type Asset, type Product } from "./products";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const PACKAGE = resolve(ROOT, "apps/autoresume/package.json");
-const CHANGELOG = resolve(ROOT, "CHANGELOG.md");
-const RELEASE_BRANCH = "dev";
+/** Where CI's notes files go (git-ignored). */
+const NOTES_DIR = resolve(ROOT, "release");
+
+/** What CI publishes for one product. */
+export interface Publication {
+  product: string;
+  version: string;
+  tag: string;
+  /** The product's tag prefix, e.g. to find its pre-releases. */
+  tagPrefix: string;
+  title: string;
+  prerelease: boolean;
+  latest: boolean;
+  /** Release notes, relative to the repository root. */
+  notes: string;
+  assets: Asset[];
+}
+
+interface Plan {
+  product: Product;
+  current: string;
+  version: string;
+  /** The last released version, if any. */
+  previous?: string;
+  changes: Change[];
+}
 
 const git = (...args: string[]) =>
   execFileSync("git", args, {
@@ -52,9 +85,18 @@ function repoUrl(): string {
   return `https://github.com/${match[1]}`;
 }
 
-function lastTag(): string | undefined {
+/** The product's last release tag reachable from HEAD; pre-releases don't count. */
+function lastTag({ tagPrefix }: Product): string | undefined {
   try {
-    return git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*");
+    return git(
+      "describe",
+      "--tags",
+      "--abbrev=0",
+      "--match",
+      `${tagPrefix}[0-9]*.[0-9]*.[0-9]*`,
+      "--exclude",
+      `${tagPrefix}*-*`,
+    );
   } catch {
     return undefined;
   }
@@ -69,9 +111,22 @@ function tagExists(tag: string): boolean {
   }
 }
 
-/** Conventional Commits since `tag` (all of history without one), newest first. */
-function changesSince(tag: string | undefined): Change[] {
-  const log = git("log", "--format=%H%x1f%s%x1f%b%x1e", ...(tag ? [`${tag}..HEAD`] : []));
+/**
+ * Conventional Commits since `tag` (all of history without one) that touch `paths`,
+ * newest first. `--full-history` follows every branch of a merge, so no squashed
+ * commit is skipped; merges themselves aren't Conventional Commits.
+ */
+function changesSince(tag: string | undefined, paths: string[]): Change[] {
+  const range = tag ? [`${tag}..HEAD`] : [];
+  const log = git(
+    "log",
+    "--full-history",
+    "--no-merges",
+    "--format=%H%x1f%s%x1f%b%x1e",
+    ...range,
+    "--",
+    ...paths,
+  );
   return log
     .split("\x1e")
     .map((entry) => entry.trim())
@@ -83,66 +138,128 @@ function changesSince(tag: string | undefined): Change[] {
     .filter((change): change is Change => change !== undefined);
 }
 
-function checkBranch(): void {
-  const branch = git("branch", "--show-current");
-  if (branch !== RELEASE_BRANCH)
-    fail(`run it on ${RELEASE_BRANCH}, not ${branch || "a detached HEAD"}.`);
-  if (git("status", "--porcelain"))
-    fail("the working tree has changes: commit or stash them first.");
-  git("fetch", "--quiet", "--tags", "origin", RELEASE_BRANCH);
-  if (git("rev-parse", "HEAD") !== git("rev-parse", `origin/${RELEASE_BRANCH}`)) {
-    fail(`${RELEASE_BRANCH} isn't in step with origin/${RELEASE_BRANCH}: pull or push first.`);
-  }
+const packagePath = (p: Product) => resolve(ROOT, p.dir, "package.json");
+
+function readVersion(p: Product): string {
+  return (JSON.parse(readFileSync(packagePath(p), "utf8")) as { version: string }).version;
 }
 
-function prepare(args: string[]): void {
-  const dryRun = args.includes("--dry-run");
-  const target = args.find((arg) => !arg.startsWith("--"));
-  if (!dryRun) checkBranch();
-
-  const pkgText = readFileSync(PACKAGE, "utf8");
-  const current = (JSON.parse(pkgText) as { version: string }).version;
-  const tag = lastTag();
-  const changes = userFacing(changesSince(tag));
-  if (tag && changes.length === 0 && !target) fail(`nothing to release since ${tag}.`);
-
-  // The first release ships the version the package already has, unless told otherwise.
-  const version =
-    !tag && !target ? current : nextVersion(current, target ?? suggestedBump(changes));
-  const previous = tag?.slice(1);
-  if (tagExists(`v${version}`)) fail(`v${version} is already tagged.`);
-
-  const date = new Date().toISOString().slice(0, 10);
-  const section = renderSection(changes, { version, previous, date, repoUrl: repoUrl() });
-
-  console.log(`${current} → ${version}${tag ? ` (changes since ${tag})` : " (first release)"}\n`);
-  console.log(section);
-  if (dryRun) {
-    console.log("Dry run: nothing written.");
-    return;
-  }
-
-  writeFileSync(PACKAGE, pkgText.replace(`"version": "${current}"`, `"version": "${version}"`));
-  const changelog = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, "utf8") : undefined;
-  writeFileSync(CHANGELOG, prependSection(changelog, section));
-  git("add", PACKAGE, CHANGELOG);
-  git("commit", "--quiet", "-m", `chore(release): v${version}`);
-
-  console.log(`Committed chore(release): v${version} on ${RELEASE_BRANCH}. Next:`);
-  console.log(`  git push origin ${RELEASE_BRANCH}`);
-  console.log(`  gh pr create --base main --head ${RELEASE_BRANCH} --title "Release v${version}"`);
-  console.log("Merging it into main tags the version and publishes the GitHub Release.");
+function writeVersion(p: Product, from: string, to: string): void {
+  const text = readFileSync(packagePath(p), "utf8");
+  writeFileSync(packagePath(p), text.replace(`"version": "${from}"`, `"version": "${to}"`));
 }
 
-function notes(version: string | undefined): void {
-  if (!version) fail("usage: release.ts notes X.Y.Z");
-  const section = existsSync(CHANGELOG)
-    ? sectionFor(readFileSync(CHANGELOG, "utf8"), version)
-    : undefined;
-  if (section === undefined) fail(`CHANGELOG.md has no section for ${version}.`);
-  console.log(section);
+/** What the product's next release holds, or `undefined` with nothing to release. */
+function planFor(p: Product): Plan | undefined {
+  const current = readVersion(p);
+  const tag = lastTag(p);
+  const changes = userFacing(changesSince(tag, p.paths), p.hiddenScopes);
+  if (changes.length === 0) return undefined;
+
+  // The first release ships the version the package already has.
+  const version = tag ? nextVersion(current, suggestedBump(changes)) : current;
+  if (tagExists(`${p.tagPrefix}${version}`)) fail(`${p.tagPrefix}${version} is already tagged.`);
+  return { product: p, current, version, previous: tag?.slice(p.tagPrefix.length), changes };
+}
+
+function plans(): Plan[] {
+  return PRODUCTS.map(planFor).filter((plan): plan is Plan => plan !== undefined);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function section(plan: Plan): string {
+  return renderSection(plan.changes, {
+    version: plan.version,
+    previous: plan.previous,
+    date: today(),
+    repoUrl: repoUrl(),
+    tagPrefix: plan.product.tagPrefix,
+  });
+}
+
+function writeNotes(p: Product, version: string, notes: string): string {
+  mkdirSync(NOTES_DIR, { recursive: true });
+  const file = resolve(NOTES_DIR, `${p.id}-${version}.md`);
+  writeFileSync(file, `${notes}\n`);
+  return `release/${p.id}-${version}.md`;
+}
+
+function publication(p: Product, version: string, notes: string, prerelease: boolean): Publication {
+  return {
+    product: p.id,
+    version,
+    tag: `${p.tagPrefix}${version}`,
+    tagPrefix: p.tagPrefix,
+    title: `${p.titlePrefix}${version}`,
+    prerelease,
+    latest: p.latest && !prerelease,
+    notes,
+    assets: p.assets(version),
+  };
+}
+
+function preview(): void {
+  for (const p of PRODUCTS) {
+    const plan = planFor(p);
+    if (!plan) {
+      console.log(`${p.id}: nothing to release since ${lastTag(p) ?? "the start"}.\n`);
+      continue;
+    }
+    const since = plan.previous ? `changes since ${p.tagPrefix}${plan.previous}` : "first release";
+    console.log(`${p.id}: ${plan.current} → ${plan.version} (${since})\n`);
+    console.log(section(plan));
+  }
+  console.log("Preview only: merging dev into main releases these.");
+}
+
+function apply(): void {
+  const published = plans().map((plan) => {
+    const p = plan.product;
+    const text = section(plan);
+    const file = resolve(ROOT, p.changelog);
+    const changelog = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    writeFileSync(file, prependSection(changelog, text, p.intro));
+    writeVersion(p, plan.current, plan.version);
+    return publication(
+      p,
+      plan.version,
+      writeNotes(p, plan.version, sectionFor(text, plan.version)!),
+      false,
+    );
+  });
+  console.log(JSON.stringify(published, null, 2));
+}
+
+function prerelease(): void {
+  const published = plans().map((plan) => {
+    const p = plan.product;
+    const tags = git("tag", "--list", `${p.tagPrefix}${plan.version}-dev.*`).split("\n");
+    const existing = tags.filter(Boolean).map((tag) => tag.slice(p.tagPrefix.length));
+    const version = prereleaseVersion(plan.version, existing);
+
+    writeVersion(p, plan.current, version);
+    const since = plan.previous ? `since ${p.tagPrefix}${plan.previous}` : "so far";
+    const notes =
+      `Development build of ${p.tagPrefix}${plan.version}, from \`dev\`: changes ${since}.\n\n` +
+      renderNotes(plan.changes, repoUrl());
+    return publication(p, version, writeNotes(p, version, notes), true);
+  });
+  console.log(JSON.stringify(published, null, 2));
+}
+
+function notes(id: string | undefined, version: string | undefined): void {
+  if (!id || !version) fail("usage: release.ts notes <product> X.Y.Z");
+  const p = product(id);
+  const file = resolve(ROOT, p.changelog);
+  const found = existsSync(file) ? sectionFor(readFileSync(file, "utf8"), version) : undefined;
+  if (found === undefined) fail(`${p.changelog} has no section for ${version}.`);
+  console.log(found);
 }
 
 const [command, ...rest] = process.argv.slice(2);
-if (command === "notes") notes(rest[0]);
-else prepare(process.argv.slice(2));
+if (command === undefined || command === "preview") preview();
+else if (command === "apply") apply();
+else if (command === "prerelease") prerelease();
+else if (command === "notes") notes(rest[0], rest[1]);
+else fail(`unknown command: ${command} (preview, apply, prerelease, notes)`);
