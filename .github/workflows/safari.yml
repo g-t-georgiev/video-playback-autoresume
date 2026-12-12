@@ -3,23 +3,23 @@ name: Safari app
 # Run by hand only (Actions › Safari app › Run workflow): macOS runners bill 10x
 # Linux minutes and are often busy, so CI and releases don't wait for them.
 #
-# - Set `release` to a tag to build that tag and attach the app to its GitHub
-#   Release, replacing an earlier upload. The tag picks the app: `v1.2.0` is
-#   Video Playback Autoresume, `media-probe-v0.2.0` the media probe.
-# - Leave `release` empty to build `app` from the branch picked in "Use workflow
+# - Pick the app, and leave `version` at `latest` to build its newest release
+#   and attach the app to that GitHub Release (replacing an earlier upload), or
+#   type another released version, e.g. 1.1.0 (a leading "v" is fine).
+# - Clear `version` to build the app from the branch picked in "Use workflow
 #   from" and get it as a run artifact.
 on:
   workflow_dispatch:
     inputs:
-      release:
-        description: "Release tag to build and attach the app to (e.g. v1.2.0 or media-probe-v0.2.0). Empty: just build."
-        required: false
-        default: ""
       app:
-        description: "App to build when no release tag is given"
+        description: "App"
         type: choice
         options: [autoresume, media-probe]
         default: autoresume
+      version:
+        description: "Release to attach the app to: latest, or a version such as 1.1.0. Empty: just build the branch."
+        required: false
+        default: latest
 
 permissions:
   contents: read
@@ -31,28 +31,49 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-    env:
-      RELEASE: ${{ inputs.release }}
     steps:
       - id: app
         env:
           APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "$RELEASE" == media-probe-v* ]]; then
-            APP=media-probe
-          elif [[ -n "$RELEASE" ]]; then
-            APP=autoresume
-          fi
           if [[ "$APP" == media-probe ]]; then
+            prefix=media-probe-v
             printf "dir=apps/media-probe\nbundle=Media Intent Probe\nzip-prefix=media-probe-v\n" >> "$GITHUB_OUTPUT"
           else
+            prefix=v
             printf "dir=apps/autoresume\nbundle=Video Playback Autoresume\nzip-prefix=video-playback-autoresume-v\n" >> "$GITHUB_OUTPUT"
           fi
+
+          version=$(tr -d "[:space:]" <<<"$VERSION")
+          if [[ -z "$version" ]]; then
+            tag=""
+          elif [[ "$version" == latest ]]; then
+            # Releases are listed newest first; `prefix` then a digit leaves out the other app's.
+            tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-pre-releases --limit 100 \
+              --json tagName --jq ".[].tagName | select(test(\"^${prefix}[0-9]\"))" | head -n 1)
+            if [[ -z "$tag" ]]; then
+              echo "::error::$APP has no release yet. Clear the version to just build it."
+              exit 1
+            fi
+          elif [[ "$version" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            tag="$prefix${BASH_REMATCH[1]}"
+            if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::There's no $tag release. Pick a released version, or latest."
+              exit 1
+            fi
+          else
+            echo "::error::\"$VERSION\" isn't a version: type latest, a version such as 1.1.0, or nothing."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### Safari app: $APP ${tag:-from ${GITHUB_REF_NAME}, not attached}" >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release || github.ref }}
+          ref: ${{ steps.app.outputs.tag || github.ref }}
       - uses: ./.github/actions/setup
       - working-directory: ${{ steps.app.outputs.dir }}
         run: bun run package:safari
@@ -81,9 +102,10 @@ jobs:
           name: safari-app
           retention-days: 14
           path: ${{ steps.app.outputs.dir }}/dist/safari/${{ env.ZIP }}
-      - name: Attach to ${{ inputs.release }}
-        if: inputs.release != ''
+      - name: Attach to ${{ steps.app.outputs.tag }}
+        if: steps.app.outputs.tag != ''
         working-directory: ${{ steps.app.outputs.dir }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$RELEASE" "dist/safari/$ZIP" --clobber
+          TAG: ${{ steps.app.outputs.tag }}
+        run: gh release upload "$TAG" "dist/safari/$ZIP" --clobber
