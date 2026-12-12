@@ -81,6 +81,25 @@ describe("relayMediaSessionActions", () => {
       expect(video.play).not.toHaveBeenCalled();
     });
 
+    it("leaves it alone when the handler's pause() blocks for longer than the input window", async () => {
+      const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+      relay = relayMediaSessionActions();
+      const { video } = createPlayerDom();
+      // Like WebKit with GStreamer on a busy machine: pause() holds the main
+      // thread, and the `pause` event is a task that runs once the handler is done.
+      navigator.mediaSession.setActionHandler("pause", () => {
+        now.mockReturnValue(1_000 + Timings.userInputWindowMs + 150);
+        setTimeout(() => video.pause());
+      });
+      await resumer.start();
+
+      session.trigger("pause");
+      await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs * 2);
+
+      expect(video.paused).toBe(true);
+      expect(video.play).not.toHaveBeenCalled();
+    });
+
     it("still resumes a pause well after an action", async () => {
       const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
       relay = relayMediaSessionActions();

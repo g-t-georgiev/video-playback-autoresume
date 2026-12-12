@@ -127,9 +127,19 @@ export class AutoResumer {
    * A headset button, a media key or the OS media panel ran the page's Media
    * Session handler (see `relayMediaSessionActions`). Headset buttons send no
    * keydown, even to a focused window: this is their only trace.
+   *
+   * The event comes as the handler starts, and the `pause` it causes is a task
+   * queued for after it returns. `pause()` can block for a while (WebKit with
+   * GStreamer changes the pipeline's state on the main thread, hundreds of ms
+   * on a busy machine), so the input window starts again once the handler is
+   * done: in a microtask, which runs as soon as it returns.
    */
   #onMediaSessionAction = (): void => {
     this.#lastPlayControlAt = performance.now();
+    queueMicrotask(() => {
+      // Unless a pause or play already used it up.
+      if (this.#lastPlayControlAt !== -Infinity) this.#lastPlayControlAt = performance.now();
+    });
   };
 
   /** Clicks don't move focus to the player in every engine (e.g. WebKit), so track them too. */

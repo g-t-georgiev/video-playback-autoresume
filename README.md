@@ -78,15 +78,14 @@ are cached on Linux and Windows. Build artifacts are kept 14 days, failure repor
 
 The **Safari app** is built only by hand: macOS runners bill 10x Linux minutes and are often busy
 (a job can be cancelled after 15 minutes without one). Run **Actions › Safari app › Run
-workflow** (`.github/workflows/safari.yml`):
+workflow** (`.github/workflows/safari.yml`), pick the `app`, and set `version`:
 
-- with `release` set to a tag, it packages that tag and attaches the app to its GitHub Release,
-  replacing an earlier upload. The tag picks the app: `vX.Y.Z` attaches
-  `video-playback-autoresume-vX.Y.Z-safari.zip`, `media-probe-vX.Y.Z` attaches
+- `latest` (the default) packages that app's newest release and attaches the app to its GitHub
+  Release, replacing an earlier upload: `video-playback-autoresume-vX.Y.Z-safari.zip` or
   `media-probe-vX.Y.Z-safari.zip`;
-- with `release` empty, it packages `app` from the branch picked in "Use workflow from" and
-  uploads it as a run artifact, e.g. to try a change to the extension kit, the manifest or the
-  icons.
+- a version such as `1.1.0` (a leading `v` is fine) does the same for that release;
+- empty packages the app from the branch picked in "Use workflow from" and uploads it as a run
+  artifact only, e.g. to try a change to the extension kit, the manifest or the icons.
 
 If GitHub cancels it for lack of a runner, run it again.
 
@@ -119,8 +118,9 @@ defines them:
 A product's changes are the Conventional Commits since its last tag that touch its app or the
 shared `packages/`. Internal scopes (`build`, `ci`, `e2e`, `release`, `test`) and the other
 product's scopes are left out, and only features, fixes, performance and breaking changes are
-listed. The bump follows from them: major for a breaking change (`feat!:` or a `BREAKING CHANGE:`
-footer), minor for a `feat`, else patch. A product's first release keeps the version its
+listed. Changes with none of those (docs, CI, refactors) release nothing, not even a
+pre-release. The bump follows from them: major for a breaking change (`feat!:` or a
+`BREAKING CHANGE:` footer), minor for a `feat`, else patch. A product's first release keeps the version its
 `package.json` already has.
 
 Releasing is automatic:
@@ -133,8 +133,8 @@ Releasing is automatic:
    section, builds, commits `chore(release): v1.2.0, media-probe-v0.3.0` to `main`, tags it and
    publishes the GitHub Releases (the extension's is marked Latest). It deletes those products'
    `-dev.N` pre-releases and runs sync-dev to bring `dev` along.
-3. Optionally, attach a Safari app: run the Safari app workflow with `release` set to the tag
-   (see CI).
+3. Optionally, attach a Safari app: run the Safari app workflow for the app, with `version` left
+   at `latest` (see CI).
 
 To see what the next merge into `main` would release, run `bun run release` on `dev`: it prints
 each product's next version and changelog section, and writes nothing. If a changelog entry needs
