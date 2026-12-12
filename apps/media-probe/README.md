@@ -1,6 +1,6 @@
 # Media Intent Probe
 
-A research tool, not released with the script. It records **who plays and pauses** YouTube videos,
+A research tool, released on its own (`media-probe-vX.Y.Z` tags, see [`CHANGELOG.md`](CHANGELOG.md)). It records **who plays and pauses** YouTube videos,
 to check on real YouTube whether a user's pause can be told from one YouTube triggers itself, using
 [`@vpa/media-intent`](../../packages/media-intent/):
 
@@ -31,7 +31,8 @@ Session handlers YouTube registers while loading (media keys would then look `na
   `xpinstall.signatures.required` set to `false`).
   Its content script runs in the page's world (`"world": "MAIN"`) at `document_start`.
 - **Safari 18+** (macOS): run `bun run package:safari` on a Mac, or run the Safari app workflow by
-  hand with `media-probe` ticked and take its `media-probe-safari` artifact. Open the app once, enable Safari › Settings › Developer › "Allow unsigned
+  hand with `app` set to `media-probe`, or with `release` set to a `media-probe-v…` tag to attach
+  the app to that release. Open the app once, enable Safari › Settings › Developer › "Allow unsigned
   extensions", turn the probe on in Settings › Extensions, and allow it on `youtube.com` (Safari
   asks per site). Safari 18 is the first with `"world": "MAIN"` content scripts. Older versions
   could only inject a `<script>` tag, which runs after YouTube's first scripts and needs YouTube's

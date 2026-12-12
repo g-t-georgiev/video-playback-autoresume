@@ -3,21 +3,23 @@ name: Safari app
 # Run by hand only (Actions › Safari app › Run workflow): macOS runners bill 10x
 # Linux minutes and are often busy, so CI and releases don't wait for them.
 #
-# - Leave `release` empty to build the branch picked in "Use workflow from" and
-#   get the app as a run artifact.
-# - Set `release` to a tag (e.g. v1.0.0) to build that tag and attach the app to
-#   its GitHub Release, replacing an earlier upload.
+# - Set `release` to a tag to build that tag and attach the app to its GitHub
+#   Release, replacing an earlier upload. The tag picks the app: `v1.2.0` is
+#   Video Playback Autoresume, `media-probe-v0.2.0` the media probe.
+# - Leave `release` empty to build `app` from the branch picked in "Use workflow
+#   from" and get it as a run artifact.
 on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Release tag to build and attach the app to (e.g. v1.0.0). Empty: just build."
+        description: "Release tag to build and attach the app to (e.g. v1.2.0 or media-probe-v0.2.0). Empty: just build."
         required: false
         default: ""
-      media-probe:
-        description: "Also package the media probe app (a run artifact, never released)"
-        type: boolean
-        default: false
+      app:
+        description: "App to build when no release tag is given"
+        type: choice
+        options: [autoresume, media-probe]
+        default: autoresume
 
 permissions:
   contents: read
@@ -32,14 +34,27 @@ jobs:
     env:
       RELEASE: ${{ inputs.release }}
     steps:
+      - id: app
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE" == media-probe-v* ]]; then
+            APP=media-probe
+          elif [[ -n "$RELEASE" ]]; then
+            APP=autoresume
+          fi
+          if [[ "$APP" == media-probe ]]; then
+            printf "dir=apps/media-probe\nbundle=Media Intent Probe\nzip-prefix=media-probe-v\n" >> "$GITHUB_OUTPUT"
+          else
+            printf "dir=apps/autoresume\nbundle=Video Playback Autoresume\nzip-prefix=video-playback-autoresume-v\n" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.release || github.ref }}
       - uses: ./.github/actions/setup
-      - run: bun run package:safari
-      - name: Package the media probe
-        if: inputs.media-probe
-        working-directory: apps/media-probe
+      - working-directory: ${{ steps.app.outputs.dir }}
         run: bun run package:safari
       - name: Upload Xcode build log
         if: failure()
@@ -52,29 +67,23 @@ jobs:
             apps/*/dist/safari-xcode/**/*.entitlements
           if-no-files-found: ignore
       - name: Zip app (keeps bundle structure and signature)
-        working-directory: apps/autoresume
+        working-directory: ${{ steps.app.outputs.dir }}
+        env:
+          BUNDLE: ${{ steps.app.outputs.bundle }}
+          PREFIX: ${{ steps.app.outputs.zip-prefix }}
         run: |
           version=$(node -p 'require("./package.json").version')
-          echo "ZIP=video-playback-autoresume-v$version-safari.zip" >> "$GITHUB_ENV"
-          ditto -c -k --keepParent "dist/safari/Video Playback Autoresume.app" "dist/safari/video-playback-autoresume-v$version-safari.zip"
+          zip="$PREFIX$version-safari.zip"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent "dist/safari/$BUNDLE.app" "dist/safari/$zip"
       - uses: actions/upload-artifact@v4
         with:
           name: safari-app
           retention-days: 14
-          path: apps/autoresume/dist/safari/${{ env.ZIP }}
+          path: ${{ steps.app.outputs.dir }}/dist/safari/${{ env.ZIP }}
       - name: Attach to ${{ inputs.release }}
         if: inputs.release != ''
-        working-directory: apps/autoresume
+        working-directory: ${{ steps.app.outputs.dir }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE" "dist/safari/$ZIP" --clobber
-      - name: Zip the media probe app
-        if: inputs.media-probe
-        working-directory: apps/media-probe
-        run: ditto -c -k --keepParent "dist/safari/Media Intent Probe.app" dist/safari/media-probe-safari.zip
-      - if: inputs.media-probe
-        uses: actions/upload-artifact@v4
-        with:
-          name: media-probe-safari
-          retention-days: 14
-          path: apps/media-probe/dist/safari/media-probe-safari.zip

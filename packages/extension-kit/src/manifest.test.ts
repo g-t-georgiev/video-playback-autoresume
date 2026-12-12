@@ -27,6 +27,14 @@ describe("createManifest", () => {
     expect(manifest).not.toHaveProperty("short_name");
   });
 
+  it.each(extensionTargets)("gives a pre-release a numeric version for %s", (target) => {
+    const manifest = createManifest(target, { ...spec, version: "1.3.0-dev.4" });
+
+    expect(manifest.version).toBe("1.3.0.4");
+    if (target === "firefox") expect(manifest).not.toHaveProperty("version_name");
+    else expect(manifest.version_name).toBe("1.3.0-dev.4");
+  });
+
   it("adds a Gecko id only for Firefox", () => {
     expect(createManifest("firefox", spec).browser_specific_settings).toEqual({
       gecko: {
