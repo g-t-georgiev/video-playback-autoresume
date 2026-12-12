@@ -118,8 +118,9 @@ defines them:
 A product's changes are the Conventional Commits since its last tag that touch its app or the
 shared `packages/`. Internal scopes (`build`, `ci`, `e2e`, `release`, `test`) and the other
 product's scopes are left out, and only features, fixes, performance and breaking changes are
-listed. The bump follows from them: major for a breaking change (`feat!:` or a `BREAKING CHANGE:`
-footer), minor for a `feat`, else patch. A product's first release keeps the version its
+listed. Changes with none of those (docs, CI, refactors) release nothing, not even a
+pre-release. The bump follows from them: major for a breaking change (`feat!:` or a
+`BREAKING CHANGE:` footer), minor for a `feat`, else patch. A product's first release keeps the version its
 `package.json` already has.
 
 Releasing is automatic:
