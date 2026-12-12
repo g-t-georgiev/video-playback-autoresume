@@ -166,6 +166,9 @@ restarts. For a permanent install, `dist/extension/firefox.zip` must be signed t
 Edition and Nightly can install it unsigned from `about:addons` › ⚙ › Install Add-on From File,
 after setting `xpinstall.signatures.required` to `false` in `about:config`.
 
+The text for the AMO listing form (summary, description and reviewer notes) is in
+[`store/firefox-amo.md`](store/firefox-amo.md).
+
 ### Safari
 
 Safari extensions only run inside a native macOS app built with Xcode, so this step needs a Mac;
