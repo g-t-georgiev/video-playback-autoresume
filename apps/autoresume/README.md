@@ -159,6 +159,9 @@ Chrome Web Store or to share; Chromium browsers only install unpacked folders or
 
 ### Firefox
 
+Needs Firefox 140 or later (142 on Android), the first versions that read the manifest's
+`data_collection_permissions`, which addons.mozilla.org requires.
+
 Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick
 `dist/extension/firefox/manifest.json` (or `dist/extension/firefox.zip`); it stays until Firefox
 restarts. For a permanent install, `dist/extension/firefox.zip` must be signed through
