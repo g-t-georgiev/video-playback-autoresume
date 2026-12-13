@@ -20,14 +20,30 @@ export function manifestIcons(): Record<string, string> {
   return Object.fromEntries(ICON_SIZES.map((size) => [String(size), iconPath(size)]));
 }
 
+/**
+ * Loading the system fonts takes resvg about half a second per icon on a warm
+ * machine, and much longer on a cold one, and the icons draw no text. A
+ * master with text would render it blank, so reject those instead.
+ */
+const RESVG_OPTIONS = { font: { loadSystemFonts: false } } as const;
+
+function readMaster(path: string): Buffer {
+  const svg = readFileSync(path);
+  if (/<text[\s>]/.test(svg.toString("utf8"))) {
+    throw new Error(`${path} has <text>, which icons render without fonts. Convert it to paths.`);
+  }
+  return svg;
+}
+
 /** Rasterizes the SVG masters into PNGs, keyed by size. */
 export function renderIcons(masters: IconMasters): Map<IconSize, Uint8Array> {
-  const svgs = { small: readFileSync(masters.small), large: readFileSync(masters.large) };
+  const svgs = { small: readMaster(masters.small), large: readMaster(masters.large) };
 
   return new Map(
     ICON_SIZES.map((size) => {
       const svg = size <= SMALL_ICON_MAX ? svgs.small : svgs.large;
-      const png = new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
+      const options = { ...RESVG_OPTIONS, fitTo: { mode: "width", value: size } } as const;
+      const png = new Resvg(svg, options).render().asPng();
       return [size, new Uint8Array(png)];
     }),
   );

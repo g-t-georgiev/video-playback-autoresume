@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { ICON_SIZES, iconPath, manifestIcons, renderIcons } from "./icons.ts";
@@ -20,6 +23,16 @@ describe("renderIcons", () => {
 
     expect([...png.subarray(0, 8)]).toEqual(PNG_SIGNATURE);
     expect(pngSize(png)).toEqual({ width: size, height: size });
+  });
+
+  it("rejects a master with text, which would render blank without fonts", () => {
+    const withText = join(mkdtempSync(join(tmpdir(), "icons-")), "text.svg");
+    writeFileSync(
+      withText,
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12">A</text></svg>',
+    );
+
+    expect(() => renderIcons({ small: withText, large: fixture })).toThrow(/has <text>/);
   });
 });
 
