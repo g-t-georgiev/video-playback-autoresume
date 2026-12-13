@@ -3,6 +3,12 @@
 All notable changes to Video Playback Autoresume. Versions follow [Semantic Versioning](https://semver.org);
 each one is tagged `vX.Y.Z` and published as a GitHub Release.
 
+## [1.1.2](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.1.1...v1.1.2) - 2026-12-13
+
+### Fixes
+
+- **extension-kit:** require Firefox 140 and Firefox for Android 142 ([#48](https://github.com/g-t-georgiev/video-playback-autoresume/pull/48))
+
 ## [1.1.1](https://github.com/g-t-georgiev/video-playback-autoresume/compare/v1.1.0...v1.1.1) - 2026-12-12
 
 ### Fixes

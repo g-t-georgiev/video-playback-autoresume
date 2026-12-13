@@ -3,6 +3,12 @@
 All notable changes to the Media Intent Probe. Versions follow [Semantic Versioning](https://semver.org);
 each one is tagged `media-probe-vX.Y.Z` and published as a GitHub Release.
 
+## [0.1.1](https://github.com/g-t-georgiev/video-playback-autoresume/compare/media-probe-v0.1.0...media-probe-v0.1.1) - 2026-12-13
+
+### Fixes
+
+- **extension-kit:** require Firefox 140 and Firefox for Android 142 ([#48](https://github.com/g-t-georgiev/video-playback-autoresume/pull/48))
+
 ## 0.1.0 - 2026-12-12
 
 ### Features

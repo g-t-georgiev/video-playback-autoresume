@@ -1,6 +1,6 @@
 {
   "name": "media-probe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Records who plays and pauses YouTube videos: media keys and OS controls, user input, YouTube's code or the console.",
   "license": "MIT",
