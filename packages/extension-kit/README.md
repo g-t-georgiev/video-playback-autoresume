@@ -21,7 +21,8 @@ extensionPackages({
 ```
 
 The plugin writes `<outDir>/<target>/` per target: every entry script, `manifest.json`
-(with the Gecko ID for Firefox, minimum versions for Firefox and Safari) and PNG icons in 16, 32,
+(with the Gecko ID for Firefox, minimum versions for Firefox and Safari: by default Firefox 140,
+or 142 on Android, the first to read `data_collection_permissions`) and PNG icons in 16, 32,
 48 and 128 px, rendered from the SVG masters (the small master for 16 and 32). Each target but
 Safari is also packed as `<outDir>/<target>.zip`, ready for the Chrome Web Store and
 addons.mozilla.org, and installable in Firefox. Safari installs from the Xcode app instead.

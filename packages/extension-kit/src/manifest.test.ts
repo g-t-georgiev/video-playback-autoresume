@@ -35,13 +35,15 @@ describe("createManifest", () => {
     else expect(manifest.version_name).toBe("1.3.0-dev.4");
   });
 
-  it("adds a Gecko id only for Firefox", () => {
+  it("adds Gecko settings only for Firefox", () => {
     expect(createManifest("firefox", spec).browser_specific_settings).toEqual({
       gecko: {
         id: "test@example.com",
-        strict_min_version: "128.0",
+        // The first versions that support `data_collection_permissions`, so AMO doesn't warn.
+        strict_min_version: "140.0",
         data_collection_permissions: { required: ["none"] },
       },
+      gecko_android: { strict_min_version: "142.0" },
     });
     expect(createManifest("chromium", spec).browser_specific_settings).toBeUndefined();
   });
@@ -56,14 +58,17 @@ describe("createManifest", () => {
     const manifest = createManifest("firefox", {
       ...spec,
       shortName: "Test",
-      gecko: { id: "test@example.com", minVersion: "130.0" },
+      gecko: { id: "test@example.com", minVersion: "141.0", androidMinVersion: "143.0" },
       extra: { action: { default_popup: "popup.html" } },
     });
 
     expect(manifest).toMatchObject({
       short_name: "Test",
       action: { default_popup: "popup.html" },
-      browser_specific_settings: { gecko: { strict_min_version: "130.0" } },
+      browser_specific_settings: {
+        gecko: { strict_min_version: "141.0" },
+        gecko_android: { strict_min_version: "143.0" },
+      },
     });
   });
 });

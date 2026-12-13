@@ -24,7 +24,7 @@ bun run package:safari  # macOS with Xcode: dist/safari/Media Intent Probe.app
 It must run **in the page's JS world, before YouTube's scripts**, or it can't wrap the Media
 Session handlers YouTube registers while loading (media keys would then look `native`).
 
-- **Extension** (Chrome, Edge, Brave, Opera; Firefox 128+): load `dist/extension/chromium`
+- **Extension** (Chrome, Edge, Brave, Opera; Firefox 140+): load `dist/extension/chromium`
   unpacked (`chrome://extensions` › Developer mode › Load unpacked), or in Firefox
   `about:debugging` › This Firefox › Load Temporary Add-on › `dist/extension/firefox.zip` (until
   Firefox restarts; Developer Edition and Nightly can install it for good, unsigned, with
