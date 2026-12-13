@@ -52,12 +52,20 @@ Open source under the MIT License.
 - **License:** MIT License.
 - **Privacy policy:** not needed. The extension collects no data, and its manifest declares
   `data_collection_permissions: { required: ["none"] }`.
-- **Support site:** the repository's Issues page, once the repository is public.
-- **Source code (reviewer upload):** needed, because the add-on is bundled by Vite. Upload a zip
-  of the repository at the release tag. Build it with `bun install --frozen-lockfile`, then
-  `bun run build:extension` in `apps/autoresume/`. The output is
-  `apps/autoresume/dist/extension/firefox.zip`.
-- **Notes to reviewer:** "The bundle is built with Vite from TypeScript in `apps/autoresume/src`,
-  without minification. `media-session.js` runs in the page's main world at `document_start`, to
-  see YouTube's Media Session handlers. Headset and media-key pauses reach the page only through
-  them, and the extension must not undo the user's own pause."
+- **Homepage and support site:** <https://github.com/g-t-georgiev/video-playback-autoresume> and
+  its [Issues page](https://github.com/g-t-georgiev/video-playback-autoresume/issues).
+- **Source code (reviewer upload):** needed, because the add-on is bundled by Vite. Upload the
+  repository at the release tag, made with
+  `git archive --format=zip -o video-playback-autoresume-vX.Y.Z-source.zip vX.Y.Z`. It contains
+  only tracked files, so no `node_modules` or `dist`.
+- **Notes to reviewer:** paste this. The repository holds other packages too, so the build
+  command is scoped to the extension; the root has no `build:extension` script.
+
+  ```text
+  Requires Bun 1.4 or later. From the repository root, run:
+
+    bun install --frozen-lockfile
+    bun run --cwd apps/autoresume build:extension
+
+  The add-on is apps/autoresume/dist/extension/firefox.zip. It is built with Vite from the TypeScript in apps/autoresume/src, without minification. media-session.js runs in the page's main world at document_start to see YouTube's Media Session handlers: headset and media-key pauses reach the page only through them, and the extension must not undo the user's own pause.
+  ```
