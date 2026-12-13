@@ -71,7 +71,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "### Safari app: $APP ${tag:-from ${GITHUB_REF_NAME}, not attached}" >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.app.outputs.tag || github.ref }}
       - uses: ./.github/actions/setup
@@ -79,7 +79,7 @@ jobs:
         run: bun run package:safari
       - name: Upload Xcode build log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: safari-build-log
           retention-days: 7
@@ -97,7 +97,7 @@ jobs:
           zip="$PREFIX$version-safari.zip"
           echo "ZIP=$zip" >> "$GITHUB_ENV"
           ditto -c -k --keepParent "dist/safari/$BUNDLE.app" "dist/safari/$zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: safari-app
           retention-days: 14
