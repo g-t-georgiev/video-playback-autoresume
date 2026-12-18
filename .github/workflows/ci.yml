@@ -92,7 +92,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: dist
-          retention-days: 14
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: |
             apps/autoresume/dist/scriptlet
             apps/autoresume/dist/extension
@@ -100,7 +101,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: media-probe
-          retention-days: 14
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: |
             apps/media-probe/dist/userscript
             apps/media-probe/dist/extension
@@ -145,7 +147,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          retention-days: 7
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: |
             apps/autoresume/playwright-report
             apps/media-probe/playwright-report
@@ -178,7 +181,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-os
-          retention-days: 7
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: apps/autoresume/playwright-report
           if-no-files-found: ignore
 
