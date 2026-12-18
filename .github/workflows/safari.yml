@@ -82,7 +82,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: safari-build-log
-          retention-days: 7
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: |
             apps/*/dist/safari-xcode/xcodebuild.log
             apps/*/dist/safari-xcode/**/*.entitlements
@@ -100,7 +101,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: safari-app
-          retention-days: 14
+          # Artifacts are only kept for debugging failed runs.
+          retention-days: 2
           path: ${{ steps.app.outputs.dir }}/dist/safari/${{ env.ZIP }}
       - name: Attach to ${{ steps.app.outputs.tag }}
         if: steps.app.outputs.tag != ''
