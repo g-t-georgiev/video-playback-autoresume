@@ -34,6 +34,9 @@ const HEIGHT = 360;
  */
 const FRAME_INTERVAL_MS = navigator.webdriver ? 250 : 0;
 
+/** `?store` leaves the "Fake stream" label off the picture, for the store screenshots. */
+const STORE_PICTURE = new URLSearchParams(location.search).has("store");
+
 export class FakePlayer {
   readonly wrapper: HTMLDivElement;
   readonly playButton: HTMLButtonElement;
@@ -252,7 +255,8 @@ export class FakePlayer {
   }
 
   #draw = (now: number): void => {
-    const delta = now - this.#lastFrame;
+    // The first frame's timestamp can precede `#lastFrame`, set in the constructor.
+    const delta = Math.max(0, now - this.#lastFrame);
     this.#lastFrame = now;
     if (!this.#video.paused) this.#playedMs += delta;
 
@@ -278,10 +282,12 @@ export class FakePlayer {
     ctx.font = "600 56px ui-monospace, Consolas, monospace";
     ctx.textAlign = "center";
     ctx.fillText(formatPlayed(seconds), WIDTH / 2, HEIGHT / 2 + 18);
-    ctx.font = "16px system-ui, sans-serif";
-    ctx.globalAlpha = 0.7;
-    ctx.fillText(`Fake stream · video #${this.#generation}`, WIDTH / 2, HEIGHT - 24);
-    ctx.globalAlpha = 1;
+    if (!STORE_PICTURE) {
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.globalAlpha = 0.7;
+      ctx.fillText(`Fake stream · video #${this.#generation}`, WIDTH / 2, HEIGHT - 24);
+      ctx.globalAlpha = 1;
+    }
 
     this.#scheduleDraw();
   };
