@@ -5,6 +5,8 @@
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback,
 as a Brave scriptlet or a browser extension for Chromium browsers, Firefox and Safari.
 
+**Firefox:** install it from [Firefox Add-ons](https://addons.mozilla.org/addon/video-playback-autoresume/).
+
 This repository is a [Bun workspace](https://bun.sh/docs/install/workspaces) driven by
 [Vite+](https://viteplus.dev) (`vp`):
 

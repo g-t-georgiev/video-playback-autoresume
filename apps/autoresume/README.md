@@ -5,6 +5,8 @@
 Automatically dismisses YouTube's _"Video paused. Continue watching?"_ prompt and resumes playback.
 It works whatever language YouTube is in.
 
+**Firefox:** install it from [Firefox Add-ons](https://addons.mozilla.org/addon/video-playback-autoresume/).
+
 - A small draggable pane in the bottom-right corner shows when playback was last resumed and lets
   you toggle the behaviour on and off. Click its icon to collapse it to a small orb (and again to
   expand it); the `⋯` menu holds the options below.
@@ -160,15 +162,16 @@ Chrome Web Store or to share; Chromium browsers only install unpacked folders or
 
 ### Firefox
 
-Needs Firefox 140 or later (142 on Android), the first versions that read the manifest's
-`data_collection_permissions`, which addons.mozilla.org requires.
+Install it from [Firefox Add-ons](https://addons.mozilla.org/addon/video-playback-autoresume/). It needs Firefox 140 or later (142 on
+Android), the first versions that read the manifest's `data_collection_permissions`, which
+addons.mozilla.org requires.
 
-Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick
-`dist/extension/firefox/manifest.json` (or `dist/extension/firefox.zip`); it stays until Firefox
-restarts. For a permanent install, `dist/extension/firefox.zip` must be signed through
-[addons.mozilla.org](https://addons.mozilla.org/developers/) (upload it as is). Firefox Developer
-Edition and Nightly can install it unsigned from `about:addons` › ⚙ › Install Add-on From File,
-after setting `xpinstall.signatures.required` to `false` in `about:config`.
+To try a local build, open `about:debugging#/runtime/this-firefox`, click **Load Temporary
+Add-on…** and pick `dist/extension/firefox/manifest.json` (or `dist/extension/firefox.zip`); it
+stays until Firefox restarts. Firefox Developer Edition and Nightly can install it unsigned from
+`about:addons` › ⚙ › Install Add-on From File, after setting `xpinstall.signatures.required` to
+`false` in `about:config`. Releases are published through the
+[developer hub](https://addons.mozilla.org/developers/), from the release's `firefox.zip`.
 
 The text for the AMO listing form (summary, description and reviewer notes) is in
 [`store/firefox-amo.md`](store/firefox-amo.md).
