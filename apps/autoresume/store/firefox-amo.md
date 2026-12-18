@@ -1,6 +1,7 @@
 # Firefox Add-ons (AMO) listing
 
-Text for the listing form on [addons.mozilla.org](https://addons.mozilla.org/developers/).
+Text for the listing form on [addons.mozilla.org](https://addons.mozilla.org/developers/). The
+listing is live at <https://addons.mozilla.org/addon/video-playback-autoresume/>.
 Paste each block as is. The images are under [Screenshots](#screenshots), the other answers under
 [Form answers](#form-answers).
 
