@@ -74,7 +74,8 @@ The repository is private, so every job spends the account's Actions minutes, an
 newer push cancels the run in progress for the same PR; pushes to `dev` and `main` queue instead,
 so a (pre-)release never stops halfway. Every job
 installs through `.github/actions/setup`, which restores Bun's package cache; Playwright's browsers
-are cached on Linux and Windows. Build artifacts are kept 14 days, failure reports 7.
+are cached on Linux and Windows. Artifacts are kept 2 days, only to debug failed runs; releases
+carry the builds.
 
 The **Safari app** is built only by hand: macOS runners bill 10x Linux minutes and are often busy
 (a job can be cancelled after 15 minutes without one). Run **Actions › Safari app › Run

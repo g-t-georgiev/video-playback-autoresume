@@ -46,6 +46,7 @@ Run these in `apps/autoresume/`; formatting, lint and type checks run from the r
 bun run dev              # demo page at /demo/ (BROWSER=none to not open a browser)
 bun run demo             # build the scriptlet into dist/, then serve and open /demo/
 bun run demo:watch       # rebuild dist/scriptlet/ on change and serve /demo/ with that file
+bun run store:screenshots # render the store listing screenshots into store/screenshots/
 bun run build            # both distributions
 bun run build:scriptlet  # Brave scriptlet only
 bun run build:extension  # browser extensions only

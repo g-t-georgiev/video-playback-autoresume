@@ -9,6 +9,7 @@
     "dev": "vp dev",
     "demo": "bun run build:scriptlet && vp dev --open /demo/",
     "demo:watch": "bun scripts/demo-watch.ts",
+    "store:screenshots": "node scripts/store-screenshots.ts",
     "build": "bun run build:scriptlet && bun run build:extension",
     "build:scriptlet": "vp build --mode scriptlet",
     "build:extension": "vp build --mode extension",

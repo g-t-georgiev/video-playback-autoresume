@@ -1,7 +1,8 @@
 # Firefox Add-ons (AMO) listing
 
 Text for the listing form on [addons.mozilla.org](https://addons.mozilla.org/developers/).
-Paste each block as is. The other answers are under [Form answers](#form-answers).
+Paste each block as is. The images are under [Screenshots](#screenshots), the other answers under
+[Form answers](#form-answers).
 
 ## Name
 
@@ -45,6 +46,18 @@ Privacy
 
 Open source under the MIT License.
 ```
+
+## Screenshots
+
+Upload these from [`screenshots/`](screenshots/), in this order, with these captions. They are
+1280 × 800, the size AMO recommends. To redo them after a UI change, run `bun run store:screenshots`
+in `apps/autoresume/`: it renders them from the demo page.
+
+| File                    | Caption                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| `1-resumed.png`         | Playback resumed on its own, with a notification you can turn off. |
+| `2-options.png`         | The pane: on/off switch, time of the last resume, and options.     |
+| `3-collapsed-light.png` | Collapsed to a small icon, out of the way. Drag it anywhere.       |
 
 ## Form answers
 
