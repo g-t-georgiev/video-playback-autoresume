@@ -220,8 +220,9 @@ jobs:
   # On main (a merged dev → main PR), once everything above passed: releases each
   # product with changes since its last tag (see `release.ts apply`). It bumps the
   # versions and changelogs, builds, commits `chore(release): …` to main, tags and
-  # publishes, deletes the products' `-dev.N` pre-releases, and has sync-dev.yml
-  # bring dev along (a push with the workflow token starts no workflow by itself).
+  # publishes, deletes the products' `-dev.N` pre-releases, has sync-dev.yml
+  # bring dev along (a push with the workflow token starts no workflow by itself),
+  # and has stores.yml submit a new extension release to the browser stores.
   # The Safari apps aren't in it: run safari.yml with a tag to attach one.
   release:
     name: Release
@@ -275,3 +276,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run sync-dev.yml --ref main
+      # A new extension release goes to the browser stores for review (stores.yml). The
+      # workflow token's tag push starts nothing by itself, so it's started here.
+      - if: steps.plan.outputs.count != '0'
+        name: Submit to the stores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -r '.[] | select(.product == "autoresume") | .tag' "$RUNNER_TEMP/plan.json")
+          if [[ -n "$tag" ]]; then
+            gh workflow run stores.yml --ref main -f tag="$tag"
+          else
+            echo "No extension release, so nothing goes to the stores."
+          fi
