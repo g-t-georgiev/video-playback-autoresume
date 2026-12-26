@@ -1,9 +1,19 @@
 # Firefox Add-ons (AMO) listing
 
-Text for the listing form on [addons.mozilla.org](https://addons.mozilla.org/developers/). The
-listing is live at <https://addons.mozilla.org/addon/video-playback-autoresume/>.
-Paste each block as is. The images are under [Screenshots](#screenshots), the other answers under
-[Form answers](#form-answers).
+The listing at <https://addons.mozilla.org/addon/video-playback-autoresume/>. With each release,
+[`sync-firefox.ts`](sync-firefox.ts) sets it from this repository, so edit it here, not on the
+site:
+
+- From the text blocks below: name, summary, description and notes to reviewer. A
+  `## Privacy policy` section with a text block would set the privacy policy too; the add-on
+  collects no data, so it has none.
+- From [`firefox-amo.json`](firefox-amo.json): categories, tags, homepage, license, and the
+  experimental and payment flags.
+- From the manifest: the minimum Firefox and Firefox for Android versions.
+- From the root `CHANGELOG.md`: the version's release notes.
+
+The API can't set the support site, so it and the screenshots are set by hand. How releases get
+there: [`README.md`](README.md).
 
 ## Name
 
@@ -62,24 +72,31 @@ in `apps/autoresume/`: it renders them from the demo page.
 
 ## Form answers
 
-- **Categories (Firefox):** Photos, Music & Videos.
-- **License:** MIT License.
+For anything set by hand, or a version submitted by hand.
+
+- **File:** `apps/autoresume/dist/extension/firefox.zip`, made with
+  `bun run --cwd apps/autoresume build:extension` at the release tag.
+- **Compatibility, categories, tags, license, homepage:** set by `sync-firefox.ts` with each
+  release.
 - **Privacy policy:** not needed. The extension collects no data, and its manifest declares
   `data_collection_permissions: { required: ["none"] }`.
-- **Homepage and support site:** <https://github.com/g-t-georgiev/video-playback-autoresume> and
-  its [Issues page](https://github.com/g-t-georgiev/video-playback-autoresume/issues).
-- **Source code (reviewer upload):** needed, because the add-on is bundled by Vite. Upload the
-  repository at the release tag, made with
+- **Support site** (by hand): the
+  [Issues page](https://github.com/g-t-georgiev/video-playback-autoresume/issues).
+- **Source code (reviewer upload):** needed, because the add-on is bundled by Vite. The release
+  workflow uploads the repository at the release tag, made with
   `git archive --format=zip -o video-playback-autoresume-vX.Y.Z-source.zip vX.Y.Z`. It contains
   only tracked files, so no `node_modules` or `dist`.
-- **Notes to reviewer:** paste this. The repository holds other packages too, so the build
-  command is scoped to the extension; the root has no `build:extension` script.
 
-  ```text
-  Requires Bun 1.4 or later. From the repository root, run:
+## Notes to reviewer
 
-    bun install --frozen-lockfile
-    bun run --cwd apps/autoresume build:extension
+The repository holds other packages too, so the build command is scoped to the extension; the
+root has no `build:extension` script.
 
-  The add-on is apps/autoresume/dist/extension/firefox.zip. It is built with Vite from the TypeScript in apps/autoresume/src, without minification. media-session.js runs in the page's main world at document_start to see YouTube's Media Session handlers: headset and media-key pauses reach the page only through them, and the extension must not undo the user's own pause.
-  ```
+```text
+Requires Bun 1.4 or later. From the repository root, run:
+
+  bun install --frozen-lockfile
+  bun run --cwd apps/autoresume build:extension
+
+The add-on is apps/autoresume/dist/extension/firefox.zip. It is built with Vite from the TypeScript in apps/autoresume/src, without minification. media-session.js runs in the page's main world at document_start to see YouTube's Media Session handlers: headset and media-key pauses reach the page only through them, and the extension must not undo the user's own pause.
+```

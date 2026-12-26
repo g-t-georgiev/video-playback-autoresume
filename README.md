@@ -62,6 +62,10 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 | `prerelease` | Ubuntu  | On `dev`, after `checks` and `e2e`: a `-dev.N` pre-release of each changed product      |
 | `release`    | Ubuntu  | On `main`, after all the others: bumps, tags and publishes new versions (see Releases)  |
 
+`.github/workflows/stores.yml` submits an extension release (`vX.Y.Z`) to Firefox Add-ons and
+the Chrome Web Store. The `release` job starts it; see
+[`apps/autoresume/store/README.md`](apps/autoresume/store/README.md).
+
 The repository is private, so every job spends the account's Actions minutes, and Windows bills
 2x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
 
@@ -135,13 +139,16 @@ Releasing is automatic:
    every job passes, the `release` job bumps each product with changes, writes its changelog
    section, builds, commits `chore(release): v1.2.0, media-probe-v0.3.0` to `main`, tags it and
    publishes the GitHub Releases (the extension's is marked Latest). It deletes those products'
-   `-dev.N` pre-releases and runs sync-dev to bring `dev` along.
+   `-dev.N` pre-releases and runs sync-dev to bring `dev` along. A new extension version is then
+   submitted to the browser stores for review (`stores.yml`), with its changelog section as the
+   Firefox release notes.
 3. Optionally, attach a Safari app: run the Safari app workflow for the app, with `version` left
    at `latest` (see CI).
 
 To see what the next merge into `main` would release, run `bun run release` on `dev`: it prints
 each product's next version and changelog section, and writes nothing. If a changelog entry needs
-rewording, edit the commit's message before it lands on `dev`, or the changelog afterwards.
+rewording, edit the commit's message before it lands on `dev`, or the changelog afterwards (then run
+`stores.yml` with `listing-only` to update the Firefox release notes).
 
 ## License
 

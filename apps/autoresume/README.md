@@ -170,11 +170,9 @@ To try a local build, open `about:debugging#/runtime/this-firefox`, click **Load
 Add-on…** and pick `dist/extension/firefox/manifest.json` (or `dist/extension/firefox.zip`); it
 stays until Firefox restarts. Firefox Developer Edition and Nightly can install it unsigned from
 `about:addons` › ⚙ › Install Add-on From File, after setting `xpinstall.signatures.required` to
-`false` in `about:config`. Releases are published through the
-[developer hub](https://addons.mozilla.org/developers/), from the release's `firefox.zip`.
-
-The text for the AMO listing form (summary, description and reviewer notes) is in
-[`store/firefox-amo.md`](store/firefox-amo.md).
+`false` in `about:config`. Each release is submitted to addons.mozilla.org by CI, which also
+keeps the listing in line with [`store/firefox-amo.md`](store/firefox-amo.md); see
+[`store/README.md`](store/README.md).
 
 ### Safari
 
