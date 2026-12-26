@@ -1,0 +1,133 @@
+name: Stores
+
+# Submits a release of the extension (a `vX.Y.Z` tag) to the browser stores for review, built
+# from its tag. ci.yml's release job starts it for each new extension release, so nothing has
+# to be done by hand; run it from the Actions tab to send an existing release, or with
+# `listing-only` to update only the Firefox listing and that version's notes.
+# The Media Intent Probe (`media-probe-v*`) and `-dev.N` pre-releases never go to a store.
+# A store whose secrets aren't set is skipped. Setup: apps/autoresume/store/README.md.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+# - Firefox Add-ons: AMO_API_KEY and AMO_API_SECRET, the JWT issuer and secret from
+#   https://addons.mozilla.org/developers/addon/api/key/
+# - Chrome Web Store: CHROME_SERVICE_ACCOUNT_KEY (a service account's JSON key, with the
+#   Chrome Web Store API enabled in its Google Cloud project and its email added in the
+#   Developer Dashboard), CHROME_PUBLISHER_ID and CHROME_EXTENSION_ID. The first version
+#   has to be uploaded in the Developer Dashboard: the API only takes updates.
+#   Setup steps: apps/autoresume/store/chrome-web-store.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to submit, e.g. v1.2.0
+        required: true
+      listing-only:
+        description: Only update the Firefox listing and the notes of that release's version
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: stores
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG isn't a release of the extension (vX.Y.Z)."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  firefox:
+    name: Submit to Firefox Add-ons
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # Only whether it's set: the secrets themselves go to the one step that needs them,
+      # not to the install scripts of every dependency.
+      READY: ${{ secrets.AMO_API_KEY != '' && secrets.AMO_API_SECRET != '' }}
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - if: env.READY != 'true'
+        run: echo "::notice::AMO_API_KEY or AMO_API_SECRET isn't set, so Firefox Add-ons is skipped."
+      # The release's own code. To only update the listing, this branch's latest texts and
+      # scripts instead, which also serve releases made before the listing was automated.
+      - if: env.READY == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.listing-only && github.sha || needs.release.outputs.tag }}
+      - if: env.READY == 'true'
+        uses: ./.github/actions/setup
+      - if: env.READY == 'true' && !inputs.listing-only
+        working-directory: apps/autoresume
+        run: bun run build:extension
+      # The bundle is built with Vite, so reviewers get the source it was built from.
+      - if: env.READY == 'true' && !inputs.listing-only
+        run: git archive --format=zip -o "apps/autoresume/dist/video-playback-autoresume-$TAG-source.zip" HEAD
+      # Submits the version for review without waiting for it: approval can take days.
+      - if: env.READY == 'true' && !inputs.listing-only
+        working-directory: apps/autoresume
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: >-
+          bunx web-ext@10.10.0 sign
+          --channel=listed
+          --source-dir=dist/extension/firefox
+          --artifacts-dir=dist/web-ext
+          --upload-source-code="dist/video-playback-autoresume-$TAG-source.zip"
+          --approval-timeout=0
+      # Name, summary and description from store/firefox-amo.md, and the version's release
+      # notes (from CHANGELOG.md) and notes to reviewer.
+      - if: env.READY == 'true'
+        working-directory: apps/autoresume
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: VERSION="${TAG#v}" bun store/sync-firefox.ts
+
+  chrome:
+    name: Submit to the Chrome Web Store
+    needs: release
+    if: ${{ !inputs.listing-only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      READY: ${{ secrets.CHROME_SERVICE_ACCOUNT_KEY != '' && secrets.CHROME_PUBLISHER_ID != '' && secrets.CHROME_EXTENSION_ID != '' }}
+    steps:
+      - if: env.READY != 'true'
+        run: echo "::notice::A CHROME_ secret isn't set, so the Chrome Web Store is skipped."
+      - if: env.READY == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - if: env.READY == 'true'
+        uses: ./.github/actions/setup
+      - if: env.READY == 'true'
+        working-directory: apps/autoresume
+        run: bun run build:extension
+      - if: env.READY == 'true'
+        working-directory: apps/autoresume
+        env:
+          CHROME_SERVICE_ACCOUNT_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_KEY }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+        run: bun store/publish-chrome.ts
