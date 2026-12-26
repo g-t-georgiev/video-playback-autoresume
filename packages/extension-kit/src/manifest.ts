@@ -18,6 +18,16 @@ export interface ExtensionSpec {
   description: string;
   permissions?: string[];
   contentScripts: ContentScript[];
+  /**
+   * The background script's file. Chromium runs it as a service worker; Firefox,
+   * which has no MV3 service workers, and Safari as a non-persistent event page.
+   */
+  background?: string;
+  /**
+   * A toolbar button, shown with the extension's icons. Firefox can only pin an
+   * extension that has one; Chromium lists every extension anyway.
+   */
+  action?: { title: string };
   /** Firefox add-on ID (required by Firefox for MV3) and minimum versions. */
   gecko: { id: string; minVersion?: string; androidMinVersion?: string };
   safari?: { minVersion?: string };
@@ -47,6 +57,10 @@ export function createManifest(
     icons: manifestIcons(),
     ...(spec.permissions && { permissions: spec.permissions }),
     content_scripts: spec.contentScripts,
+    ...(spec.background && { background: background(target, spec.background) }),
+    ...(spec.action && {
+      action: { default_title: spec.action.title, default_icon: manifestIcons() },
+    }),
     ...spec.extra,
   };
 
@@ -70,6 +84,11 @@ export function createManifest(
   }
 
   return manifest;
+}
+
+function background(target: ExtensionTarget, file: string): Record<string, unknown> {
+  if (target === "chromium") return { service_worker: file };
+  return target === "safari" ? { scripts: [file], persistent: false } : { scripts: [file] };
 }
 
 /**

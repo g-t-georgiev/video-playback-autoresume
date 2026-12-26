@@ -1,14 +1,20 @@
 import { defineConfig, type UserConfig } from "vite-plus";
 import { extensionPackages } from "@vpa/extension-kit";
 import { demoMediaServer } from "./build/demo-media-plugin";
-import { autoresumeManifest, iconMasters, MEDIA_SESSION_SCRIPT_FILE } from "./build/manifest";
+import {
+  autoresumeManifest,
+  BACKGROUND_SCRIPT_FILE,
+  iconMasters,
+  MEDIA_SESSION_SCRIPT_FILE,
+} from "./build/manifest";
 import { scriptletDevServer } from "./build/scriptlet-dev-plugin";
 import { contentScriptLib, scriptletLib } from "./build/targets";
 
 /**
  * Build modes:
  * - `scriptlet`: self-contained IIFE for Brave custom scriptlets → dist/scriptlet/
- * - `extension`: MV3 content scripts (widget + page-world Media Session relay)
+ * - `extension`: MV3 content scripts (widget + page-world Media Session relay),
+ *   the toolbar button's background script
  *   and manifests per browser → dist/extension/<target>/
  * Any other mode (e.g. `vp dev`) serves the demo page with the scriptlet IIFE,
  * bundled in memory, or read from dist/ when DEMO_SCRIPTLET=dist (`bun run demo:watch`).
@@ -29,7 +35,10 @@ export default defineConfig(({ mode }) => ({
           extensionPackages({
             manifest: autoresumeManifest,
             icons: iconMasters,
-            scripts: { [MEDIA_SESSION_SCRIPT_FILE]: "src/entries/media-session.ts" },
+            scripts: {
+              [MEDIA_SESSION_SCRIPT_FILE]: "src/entries/media-session.ts",
+              [BACKGROUND_SCRIPT_FILE]: "src/entries/background.ts",
+            },
           }),
         ]
       : [scriptletDevServer({ fromDist: scriptletFromDist }), demoMediaServer()],

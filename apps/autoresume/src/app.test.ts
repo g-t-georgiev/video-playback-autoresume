@@ -4,6 +4,7 @@ import { bootstrap } from "./bootstrap";
 import { HOST_ID } from "./components/StatusPane";
 import { Timings } from "./config";
 import { MemoryStore, type ChangeListener } from "./storage";
+import { ExtensionToolbar, type ToolbarState } from "./toolbar";
 import { createPlayerDom } from "@vpa/youtube/testing";
 
 const widget = <E extends Element>(selector: string) =>
@@ -206,6 +207,39 @@ describe("createApp", () => {
     widget<HTMLInputElement>('input[name="playerButton"]')?.click();
 
     expect(document.getElementById("video-autoresume-player-button")).toBeNull();
+  });
+
+  it("reports the tab's resume count and on/off state to the toolbar", async () => {
+    const { video } = createPlayerDom();
+    const store = new SharedStore();
+    const reports: ToolbarState[] = [];
+    app = await createApp({ store, toolbar: { report: (state) => reports.push(state) } });
+
+    expect(reports).toEqual([{ resumes: 0, enabled: true }]);
+
+    for (const _ of [1, 2]) {
+      video.pause();
+      await vi.advanceTimersByTimeAsync(Timings.resumeDelayMs);
+    }
+    expect(reports.slice(1)).toEqual([
+      { resumes: 1, enabled: true },
+      { resumes: 2, enabled: true },
+    ]);
+
+    // Turned off in another tab, or with the toolbar button: the count starts over.
+    await store.changeElsewhere("enabled", false);
+    await store.changeElsewhere("enabled", true);
+    expect(reports.slice(3)).toEqual([
+      { resumes: 0, enabled: false },
+      { resumes: 0, enabled: true },
+    ]);
+  });
+
+  it("has no toolbar outside the extension", async () => {
+    createPlayerDom();
+    app = await createApp({ store: new MemoryStore() });
+
+    expect(ExtensionToolbar.probe()).toBeNull();
   });
 
   it("removes the pane on destroy", async () => {

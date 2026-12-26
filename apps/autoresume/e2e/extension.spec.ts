@@ -43,6 +43,13 @@ const test = base.extend<{ context: BrowserContext }>({
 
 test.skip(!existsSync(EXTENSION_DIR), "Run `bun run build:extension` first.");
 
+/** The parts of the extension API the tests call in the service worker. */
+declare const chrome: {
+  tabs: { query(query: object): Promise<{ id?: number }[]> };
+  action: { getBadgeText(details: { tabId?: number }): Promise<string> };
+  storage: { local: { set(items: object): Promise<void> } };
+};
+
 test("the content script mounts the widget on youtube.com", async ({ page }) => {
   const demo = new DemoPage(page);
   await demo.goto(`${YOUTUBE}/demo/`);
@@ -83,6 +90,35 @@ test("the content script saves the toggle in extension storage", async ({ page }
   await expect(demo.widget.checkbox).not.toBeChecked();
   // Saved by the extension, not in the page's own storage.
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("the toolbar badge counts the tab's resumes and shows when it's off", async ({
+  context,
+  page,
+}) => {
+  const demo = new DemoPage(page);
+  await demo.goto(`${YOUTUBE}/demo/`);
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  /** The active tab's badge, as the background script set it. */
+  const badge = () =>
+    worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return chrome.action.getBadgeText({ tabId: tab!.id });
+    });
+
+  await expect.poll(badge).toBe("");
+
+  await demo.force("prompt");
+  await demo.expectPlaying();
+  await expect.poll(badge).toBe("1");
+
+  await demo.widget.toggle.click();
+  await expect.poll(badge).toBe("off");
+
+  // What clicking the toolbar button does: auto-resume comes back on in the tab.
+  await worker.evaluate(() => chrome.storage.local.set({ enabled: true }));
+  await expect(demo.widget.checkbox).toBeChecked();
+  await expect.poll(badge).toBe("");
 });
 
 test("the content script is not injected on other sites", async ({ page }) => {

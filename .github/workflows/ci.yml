@@ -17,16 +17,16 @@ permissions:
   contents: read
 
 jobs:
-  # Decides which jobs this change needs. The repository is private, so every job
-  # spends the account's Actions minutes, and Windows bills 2x Linux. (The Safari
-  # app, on macOS at 10x, is built only by hand: see safari.yml.)
+  # Decides which jobs this change needs, so that PRs into dev stay quick.
+  # (The Safari app, on macOS, is built only by hand: see safari.yml.)
   #
   # - code: anything but docs and agent notes. Docs-only changes run nothing else.
-  # - os: inputs of the real-OS e2e suite (the script, its packages, the suite).
+  # - os: the Windows real-OS e2e suite. It takes about 6 minutes and has rarely
+  #   failed on its own, so it runs only on PRs into main (each one is a release)
+  #   and manual runs. A push to main is such a PR just merged: the PR already ran
+  #   it on the same code, so the release doesn't wait for it again.
   #
-  # Releases (main), PRs into main and manual runs get everything. A push to dev
-  # is a PR that was just merged, so it skips the Windows job the PR already ran
-  # on the same code (and the pre-release doesn't wait for it).
+  # PRs into main, pushes to main and manual runs get every other job.
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -46,11 +46,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          all() {
+          if [[ "$EVENT" == "workflow_dispatch" || "$BASE_REF" == "main" ]]; then
             printf "code=true\nos=true\n" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          echo "os=false" >> "$GITHUB_OUTPUT"
+          all() {
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
           }
-          if [[ "$EVENT" == "workflow_dispatch" || "$REF" == "refs/heads/main" || "$BASE_REF" == "main" ]]; then
+          if [[ "$REF" == "refs/heads/main" ]]; then
             all
           fi
 
@@ -62,18 +67,10 @@ jobs:
           # Run everything if the range can't be diffed (e.g. a force-push).
           changed=$(git diff --name-only "$range") || all
 
-          app='apps/autoresume/'
-          toolchain='package\.json|bun\.lock|tsconfig\.base\.json|vite\.config\.ts|\.github/(workflows/ci\.yml|actions/)'
           docs='(^|/)[^/]*\.md$|^\.(agent|claude|vscode)/|^LICENSE'
-          os="^(${app}(src|build|demo|scripts|e2e/os)/|${app}[^/]*\.(json|ts)$|packages/[^/]+/(src/|scripts/|package\.json)|${toolchain})"
 
           matches() { grep -vE "$docs" <<<"$changed" | grep -qE "$1"; }
           echo "code=$(matches . && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          if [[ "$EVENT" == "push" ]]; then
-            echo "os=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "os=$(matches "$os" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          fi
           echo "Changed files:"; sed 's/^/  /' <<<"$changed"
           cat "$GITHUB_OUTPUT"
 
@@ -217,7 +214,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/publish-releases.sh "$RUNNER_TEMP/plan.json" "$GITHUB_SHA"
 
-  # On main (a merged dev → main PR), once everything above passed: releases each
+  # On main (a merged dev → main PR, whose run included e2e-os), once checks and
+  # e2e passed: releases each
   # product with changes since its last tag (see `release.ts apply`). It bumps the
   # versions and changelogs, builds, commits `chore(release): …` to main, tags and
   # publishes, deletes the products' `-dev.N` pre-releases, has sync-dev.yml
@@ -226,7 +224,7 @@ jobs:
   # The Safari apps aren't in it: run safari.yml with a tag to attach one.
   release:
     name: Release
-    needs: [checks, e2e, e2e-os]
+    needs: [checks, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
