@@ -7,7 +7,8 @@ site:
 - From the text blocks below: name, summary, description and notes to reviewer. A
   `## Privacy policy` section with a text block would set the privacy policy too; the add-on
   collects no data, so it has none.
-- From [`firefox-amo.json`](firefox-amo.json): categories, tags, homepage, license, and the
+- From [`firefox-amo.json`](firefox-amo.json): categories, tags, homepage, contributions URL
+  (GitHub Sponsors), license, and the
   experimental and payment flags.
 - From the manifest: the minimum Firefox and Firefox for Android versions.
 - From the root `CHANGELOG.md`: the version's release notes.

@@ -12,7 +12,7 @@ workflow builds the extension from the tag and:
 - **Firefox Add-ons:** `web-ext sign --channel=listed` uploads `dist/extension/firefox` with the
   repository's source at that tag (reviewers need it: the add-on is bundled by Vite), and submits
   it for review without waiting. Then [`sync-firefox.ts`](sync-firefox.ts) sets the listing from
-  [`firefox-amo.md`](firefox-amo.md) and [`firefox-amo.json`](firefox-amo.json), and the new
+  [`firefox-amo.md`](firefox-amo.md) and [`firefox-amo.json`](firefox-amo.json) (including the GitHub Sponsors link), and the new
   version's license, compatibility, release notes (its section of the root `CHANGELOG.md`) and
   notes to reviewer.
 - **Chrome Web Store:** [`publish-chrome.ts`](publish-chrome.ts) uploads
