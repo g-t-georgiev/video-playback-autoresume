@@ -71,4 +71,33 @@ describe("createManifest", () => {
       },
     });
   });
+
+  it("has no background script or toolbar button unless asked", () => {
+    const manifest = createManifest("chromium", spec);
+
+    expect(manifest).not.toHaveProperty("background");
+    expect(manifest).not.toHaveProperty("action");
+  });
+
+  it("declares the background script the way each browser runs it", () => {
+    const withBackground = { ...spec, background: "background.js" };
+
+    expect(createManifest("chromium", withBackground).background).toEqual({
+      service_worker: "background.js",
+    });
+    expect(createManifest("firefox", withBackground).background).toEqual({
+      scripts: ["background.js"],
+    });
+    expect(createManifest("safari", withBackground).background).toEqual({
+      scripts: ["background.js"],
+      persistent: false,
+    });
+  });
+
+  it.each(extensionTargets)("adds a toolbar button with the icons for %s", (target) => {
+    expect(createManifest(target, { ...spec, action: { title: "Test" } }).action).toEqual({
+      default_title: "Test",
+      default_icon: manifestIcons(),
+    });
+  });
 });

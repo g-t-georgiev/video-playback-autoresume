@@ -53,28 +53,26 @@ Line endings are always LF (enforced by `.gitattributes`), regardless of `core.a
 
 `.github/workflows/ci.yml` runs on pull requests and pushes to `dev` and `main`:
 
-| Job          | Runner  | Does                                                                                    |
-| ------------ | ------- | --------------------------------------------------------------------------------------- |
-| `changes`    | Ubuntu  | Decides which of the jobs below this change needs                                       |
-| `checks`     | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                   |
-| `e2e`        | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)         |
-| `e2e-os`     | Windows | Real-OS suite: Windows' media controls and a really hidden/minimized/unfocused Chromium |
-| `prerelease` | Ubuntu  | On `dev`, after `checks` and `e2e`: a `-dev.N` pre-release of each changed product      |
-| `release`    | Ubuntu  | On `main`, after all the others: bumps, tags and publishes new versions (see Releases)  |
+| Job          | Runner  | Does                                                                                       |
+| ------------ | ------- | ------------------------------------------------------------------------------------------ |
+| `changes`    | Ubuntu  | Decides which of the jobs below this change needs                                          |
+| `checks`     | Ubuntu  | `check`, unit tests, builds; uploads the app's `dist/` as an artifact                      |
+| `e2e`        | Ubuntu  | Playwright: Chromium + WebKit demo suites and extension tests (browsers cached)            |
+| `e2e-os`     | Windows | PRs into `main`, manual runs: Windows' media controls, a really hidden/minimized Chromium  |
+| `prerelease` | Ubuntu  | On `dev`, after `checks` and `e2e`: a `-dev.N` pre-release of each changed product         |
+| `release`    | Ubuntu  | On `main`, after `checks` and `e2e`: bumps, tags and publishes new versions (see Releases) |
 
 `.github/workflows/stores.yml` submits an extension release (`vX.Y.Z`) to Firefox Add-ons and
 the Chrome Web Store. The `release` job starts it; see
 [`apps/autoresume/store/README.md`](apps/autoresume/store/README.md).
 
-The repository is private, so every job spends the account's Actions minutes, and Windows bills
-2x Linux minutes. `changes` keeps the expensive jobs to the changes that need them:
+`changes` keeps pull requests into `dev` quick:
 
 - **Docs only** (`*.md`, `.agent/`, `.claude/`, `.vscode/`): nothing else runs.
-- **`e2e-os`**: the script's source, build, demo and `e2e/os/`, the shared packages, and the
-  toolchain (`package.json`, `bun.lock`, root configs, the workflow and `.github/actions/`).
-- **Pushes to `dev`** (a PR just merged) skip `e2e-os`: the PR ran it on the same code.
-- **Pushes to `main`, PRs into `main` (releases) and manual runs** (**Actions › CI › Run
-  workflow**) run everything.
+- **`e2e-os`** takes about 6 minutes and rarely fails on its own, so it runs only on PRs into
+  `main` (each one is a release) and manual runs (**Actions › CI › Run workflow**). A push to
+  `main` is such a PR just merged, so the `release` job doesn't wait for it again.
+- **PRs into `main`, pushes to `main` and manual runs** run every other job too.
 
 `e2e-os` also waits for `checks`, so a lint or unit-test failure doesn't spend Windows minutes. A
 newer push cancels the run in progress for the same PR; pushes to `dev` and `main` queue instead,

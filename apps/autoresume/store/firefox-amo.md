@@ -46,6 +46,7 @@ Pausing by clicking the player, pressing Space, using media keys, headset button
 Controls
 • A small pane in the corner shows when playback was last resumed, with an on/off switch. Drag it anywhere, or click its icon to collapse it to a small dot.
 • An on/off button in YouTube's player controls, so you can reach it in fullscreen.
+• The toolbar button shows how many times playback was resumed in each tab. Click it to turn auto-resume on or off. Pin it from the Extensions menu to keep it in sight.
 • An optional notification each time playback resumes, with a "Turn off" button.
 • The ⋯ menu turns the notification and the player button on or off.
 
@@ -99,5 +100,5 @@ Requires Bun 1.4 or later. From the repository root, run:
   bun install --frozen-lockfile
   bun run --cwd apps/autoresume build:extension
 
-The add-on is apps/autoresume/dist/extension/firefox.zip. It is built with Vite from the TypeScript in apps/autoresume/src, without minification. media-session.js runs in the page's main world at document_start to see YouTube's Media Session handlers: headset and media-key pauses reach the page only through them, and the extension must not undo the user's own pause.
+The add-on is apps/autoresume/dist/extension/firefox.zip. It is built with Vite from the TypeScript in apps/autoresume/src, without minification. background.js (src/entries/background.ts) only sets the toolbar button's badge from the content script's messages, and turns the saved on/off setting over when the button is clicked. media-session.js runs in the page's main world at document_start to see YouTube's Media Session handlers: headset and media-key pauses reach the page only through them, and the extension must not undo the user's own pause.
 ```

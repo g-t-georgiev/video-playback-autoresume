@@ -14,6 +14,9 @@ It works whatever language YouTube is in.
   (_Notify on resume_).
 - An on/off button sits in the player's control bar, so it is also reachable in fullscreen
   (_Button in player_).
+- In the extension, the toolbar button's badge counts the resumes in each tab (`off` while turned
+  off), and clicking the button turns auto-resume on or off in every tab. Chromium browsers list it
+  under the Extensions (puzzle) menu, Firefox in the Extensions panel; pin it from there.
 
 Pauses you make yourself stay paused: clicks in the player, Space, media keys, headset buttons and
 the OS media controls. Headset buttons reach the page only through YouTube's Media Session handlers,
@@ -126,7 +129,9 @@ src/
   storage/      Key-value stores (extension storage.local, localStorage, memory) and createStore()
   core/         AutoResumer: watches the <video> element and resumes playback
   utils/        Time formatting
-  entries/      Build entries: scriptlet.ts and content-script.ts
+  entries/      Build entries: scriptlet.ts, content-script.ts, media-session.ts, background.ts
+  toolbar.ts    Toolbar badge: what the content script reports, and how it's shown
+  background.ts The extension's background script: badges and the button's click
   settings.ts   Typed, validated settings (enabled, position) on top of a store
   app.ts        Wires the UI to the AutoResumer and the saved settings
   bootstrap.ts  Host guard + start after page load
