@@ -22,6 +22,13 @@ describe("autoresumeManifest", () => {
     expect(manifest.permissions).toEqual(["storage"]);
   });
 
+  it.each(extensionTargets)("has a toolbar button and its background script for %s", (target) => {
+    const manifest = autoresumeManifest(target);
+
+    expect(manifest.action).toMatchObject({ default_title: "Video Playback Autoresume" });
+    expect(JSON.stringify(manifest.background)).toContain("background.js");
+  });
+
   it("requires Safari 18, the first with MAIN-world content scripts", () => {
     expect(autoresumeManifest("safari").browser_specific_settings).toEqual({
       safari: { strict_min_version: "18.0" },

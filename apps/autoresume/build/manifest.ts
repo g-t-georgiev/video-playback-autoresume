@@ -9,6 +9,7 @@ import pkg from "../package.json" with { type: "json" };
 
 export const CONTENT_SCRIPT_FILE = "content.js";
 export const MEDIA_SESSION_SCRIPT_FILE = "media-session.js";
+export const BACKGROUND_SCRIPT_FILE = "background.js";
 
 const YOUTUBE = ["*://*.youtube.com/*"];
 
@@ -30,6 +31,9 @@ export const extensionSpec: ExtensionSpec = {
     },
     { matches: YOUTUBE, js: [CONTENT_SCRIPT_FILE], run_at: "document_idle" },
   ],
+  // The toolbar button: a per-tab resume count, and a click to turn auto-resume on or off.
+  background: BACKGROUND_SCRIPT_FILE,
+  action: { title: "Video Playback Autoresume" },
   gecko: { id: "video-playback-autoresume@g-t-georgiev.github.io" },
   // Manifest `content_scripts.world` arrived in Safari 18 (Chromium 111, Firefox 128).
   safari: { minVersion: "18.0" },
